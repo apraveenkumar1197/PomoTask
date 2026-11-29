@@ -2,7 +2,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from decouple import config
-from django.core.management import BaseCommand
+from django.core.management import BaseCommand, CommandError
 from django.db import connections
 from django.utils import timezone
 
@@ -18,18 +18,29 @@ class Command(BaseCommand):
     help = ("Sends today's planned (timed) tasks to Telegram as a table, at 08:00 or "
             "30 minutes before the first task, whichever is earlier")
 
+    def add_arguments(self, parser):
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument('--send-now', action='store_true',
+                          help="Send today's plan immediately, regardless of the scheduled time.")
+        mode.add_argument('--dry-run', action='store_true',
+                          help='Show the task count and scheduled send time without contacting Telegram.')
+
     def handle(self, *args, **options):
         try:
-            self._send_daily_plan()
+            self._send_daily_plan(send_now=options['send_now'], dry_run=options['dry_run'])
         finally:
             # See remainder_notification_sender: djongo's close() crashes under pymongo 4.
             connections['default'].connection = None
 
-    def _send_daily_plan(self):
+    def _send_daily_plan(self, send_now=False, dry_run=False):
         telegram = TelegramClient()
         if not telegram.is_configured():
-            self.stdout.write('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set, skipping daily plan.')
-            return
+            message = 'TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing.'
+            if send_now:
+                raise CommandError(message)
+            self.stdout.write(message)
+            if not dry_run:
+                return
 
         # due_date / from_time are wall-clock values entered by the user, so "today"
         # and "08:00" must be evaluated in their timezone, not the server's (UTC).
@@ -40,16 +51,25 @@ class Command(BaseCommand):
                      .filter(due_date=now.date())
                      .exclude(from_time=None)
                      .order_by('from_time'))
+        print(f"Tasks count :: #{len(tasks)}")
         if not tasks:
+            if send_now or dry_run:
+                self.stdout.write(f'No unfinished tasks with a start time on {now.date()} ({tz.key}).')
             return
 
-        send_at = self._send_at(now.date(), tasks[0].from_time, tz)
+        send_at = self._send_at(now.date(), [item.from_time for item in tasks if item.from_time][0], tz)
+        if dry_run:
+            self.stdout.write(f'{len(tasks)} timed task(s) for {now.date()} ({tz.key}).')
+            self.stdout.write(f'Current time: {now:%H:%M}. Scheduled send: {send_at:%H:%M}.')
+            return
+
         # Run every minute from cron; only act in the minute the digest is due.
-        if now != send_at:
+        if not send_now and now != send_at:
             return
 
-        if telegram.send(f"Plan for {now.strftime('%a, %d %b')}", self._table(tasks), monospace=True):
-            self.stdout.write(f'Sent daily plan with {len(tasks)} task(s)')
+        if not telegram.send(f"Plan for {now.strftime('%a, %d %b')}", self._table(tasks), monospace=True):
+            raise CommandError('Telegram rejected the daily plan or the request failed.')
+        self.stdout.write(f'Sent daily plan with {len(tasks)} task(s)')
 
     @staticmethod
     def _send_at(day, first_start, tz):
@@ -61,10 +81,10 @@ class Command(BaseCommand):
     @staticmethod
     def _table(tasks):
         def title(task):
-            t = task.title
+            t = task.title.strip()
             return t if len(t) <= MAX_TITLE_WIDTH else t[:MAX_TITLE_WIDTH - 1] + '…'
 
         width = max(len('Task'), *(len(title(t)) for t in tasks))
         lines = [f"{'Task'.ljust(width)}  Start", f"{'-' * width}  -----"]
-        lines += [f"{title(t).ljust(width)}  {t.from_time.strftime('%H:%M')}" for t in tasks]
+        lines += [f"{title(t).ljust(width)}  {t.from_time.strftime('%H:%M') if t.from_time else ''}" for t in tasks]
         return '\n'.join(lines)
