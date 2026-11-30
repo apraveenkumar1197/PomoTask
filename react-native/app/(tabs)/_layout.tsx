@@ -8,6 +8,7 @@ import { BRAND } from '@/constants/theme';
 export default function TabLayout() {
   return (
     <Tabs
+      initialRouteName="index"
       screenOptions={{
         tabBarActiveTintColor: BRAND.primary,
         tabBarInactiveTintColor: '#9CA3AF',

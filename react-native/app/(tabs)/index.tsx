@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Calendar, Lightbulb, Pencil, Plus, Star, Timer } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Dimensions, FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import {
     ActivityIndicator,
@@ -30,7 +30,8 @@ export default function TasksScreen() {
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeFilter, setActiveFilter] = useState<string | null>(null);
+    const [activeFilter, setActiveFilter] = useState<string | null>('my_day');
+    const initialViewPending = useRef(true);
     const [homePageTags, setHomePageTags] = useState<any[]>([]);
     const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
@@ -52,6 +53,7 @@ export default function TasksScreen() {
                 console.error("Failed to toggle tag home page order", err);
             }
         } else {
+            initialViewPending.current = false;
             setSelectedTag(tagName);
         }
     };
@@ -69,6 +71,13 @@ export default function TasksScreen() {
         setLoading(true);
         try {
             const res = await Task.list(activeFilter, selectedTag ? [selectedTag] : [], searchQuery);
+            if (initialViewPending.current) {
+                initialViewPending.current = false;
+                if (res.data.data.tasks.length === 0) {
+                    setActiveFilter(null);
+                    return;
+                }
+            }
             setTasks(res.data.data.tasks);
             if (res.data.data.home_page_tags) {
                 setHomePageTags(res.data.data.home_page_tags);
@@ -293,6 +302,7 @@ export default function TasksScreen() {
                 <TaskSectionNav
                     activeFilter={activeFilter}
                     onFilterChange={(filter) => {
+                        initialViewPending.current = false;
                         setActiveFilter(filter);
                         setSelectedTag(null);
                     }}
@@ -305,7 +315,10 @@ export default function TasksScreen() {
                         <Text style={styles.sectionTitle}>{sectionTitle}</Text>
                         <Searchbar
                             placeholder="Search tasks..."
-                            onChangeText={setSearchQuery}
+                            onChangeText={(query) => {
+                                initialViewPending.current = false;
+                                setSearchQuery(query);
+                            }}
                             value={searchQuery}
                             style={styles.searchBar}
                             inputStyle={{ color: '#000' }}
