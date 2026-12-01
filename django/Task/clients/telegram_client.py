@@ -23,14 +23,16 @@ class TelegramClient:
     def send(self, heading, content='', monospace=False):
         """Send a bold heading followed by content. Returns True on success; never raises.
 
-        monospace=True renders content in a fixed-width block (for tables)."""
+        monospace=True renders each line in inline fixed-width text."""
         if not self.is_configured():
             return False
 
         text = f"<b>{html.escape(heading)}</b>"
         if content:
             body = html.escape(content)
-            text += f"\n<pre>{body}</pre>" if monospace else f"\n{body}"
+            if monospace:
+                body = '\n'.join(f'<code>{line}</code>' if line else '' for line in body.split('\n'))
+            text += f'\n{body}'
 
         try:
             response = requests.post(

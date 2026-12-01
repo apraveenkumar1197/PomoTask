@@ -81,10 +81,10 @@ class Command(BaseCommand):
     @staticmethod
     def _table(tasks):
         def title(task):
-            t = task.title.strip()
+            t = ' '.join(task.title.strip().splitlines())
             return t if len(t) <= MAX_TITLE_WIDTH else t[:MAX_TITLE_WIDTH - 1] + '…'
 
         width = max(len('Task'), *(len(title(t)) for t in tasks))
-        lines = [f"{'Task'.ljust(width)}  Start", f"{'-' * width}  -----"]
+        lines = [f"{'Task'.ljust(width)}  Start"]
         lines += [f"{title(t).ljust(width)}  {t.from_time.strftime('%H:%M') if t.from_time else ''}" for t in tasks]
         return '\n'.join(lines)
