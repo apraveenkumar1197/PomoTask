@@ -1,5 +1,3 @@
-from datetime import date
-
 from bson import ObjectId
 from django.db.models import Q
 from django.utils import timezone
@@ -22,31 +20,23 @@ class TaskQuerySet(models.query.QuerySet):
 
     def not_done(self):
         return (self.exclude(status__in=[Status.Done, Status.Deleted, Status.Cancelled])
-                    .exclude(record_type__in=[Task.RECORD_TYPE_ACTIVITY, Task.RECORD_TYPE_HIDDEN_POINT])
+                    .exclude(record_type__in=[Task.RECORD_TYPE_ACTIVITY, *Task.HIDDEN_RECORD_TYPES])
                     .order_by('due_date', 'from_time'))
 
     def not_live(self):
         return (self.filter(status__in=[Status.Done, Status.Deleted, Status.Cancelled])
-                    .exclude(record_type__in=[Task.RECORD_TYPE_ACTIVITY, Task.RECORD_TYPE_HIDDEN_POINT])
+                    .exclude(record_type__in=[Task.RECORD_TYPE_ACTIVITY, *Task.HIDDEN_RECORD_TYPES])
                     .order_by('updated_at', 'due_date').reverse())
 
     def done(self):
-        return self.filter(status__in=[Status.Done]).exclude(record_type=Task.RECORD_TYPE_HIDDEN_POINT)
+        return self.filter(status__in=[Status.Done]).exclude(record_type__in=Task.HIDDEN_RECORD_TYPES)
 
     def important(self):
         return self.not_done().filter(important_flag__in=[True])
 
-    def my_day(self, my_date=timezone.now(), done=False):
-        if done:
-            return self.done().filter(
-                Q(due_date__gte=my_date, due_date__lte=my_date) |
-                Q(my_day_date=date.today())
-            )
-        else:
-            return self.not_done().filter(
-                Q(due_date__gte=my_date, due_date__lte=my_date) |
-                Q(my_day_date=date.today())
-            )
+    def my_day(self, day, point_tasks):
+        regular_tasks = ~Q(record_type=Task.RECORD_TYPE_POINT)
+        return self.filter((regular_tasks & (Q(due_date=day) | Q(my_day_date=day))) | point_tasks)
 
     def planned(self):
         return self.not_done().exclude(due_date=None)
@@ -69,6 +59,8 @@ class Task(models.Model):
     RECORD_TYPE_ACTIVITY = 'activity'
     RECORD_TYPE_POINT = 'point_task'
     RECORD_TYPE_HIDDEN_POINT = 'point_hidden'
+    RECORD_TYPE_HIDDEN_REPEAT = 'repeat_hidden'
+    HIDDEN_RECORD_TYPES = (RECORD_TYPE_HIDDEN_POINT, RECORD_TYPE_HIDDEN_REPEAT)
     POINT_RECORD_TYPES = (RECORD_TYPE_POINT, RECORD_TYPE_HIDDEN_POINT)
 
     objects = TaskQuerySet.as_manager()
@@ -80,6 +72,8 @@ class Task(models.Model):
     my_day_date = models.DateField(null=True)
     reminder_date_time = models.DateTimeField(null=True)
     due_date = models.DateField(null=True)
+    repeat_series_id = models.CharField(max_length=24, null=True, blank=True)
+    repeat_date = models.CharField(max_length=10, null=True, blank=True)
     from_time = models.TimeField(null=True)
     to_time = models.TimeField(null=True)
     estimate = models.BigIntegerField(null=True)
