@@ -60,7 +60,9 @@ export const SURFACE = {
 export const NEUTRAL = {
   900: '#111827',
   700: '#374151',
+  600: '#4B5563',
   500: '#6B7280',
+  400: '#9CA3AF',
   300: '#D1D5DB',
   200: '#E5E7EB',
   100: '#F3F4F6',

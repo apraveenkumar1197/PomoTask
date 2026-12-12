@@ -1,15 +1,9 @@
 import Base from '../api/Base';
+import { RepeatSettings, WEEKDAYS } from '@/utils/repeat';
 
-export type Repeat = 'daily' | 'weekdays' | 'interval' | 'weekly' | 'monthly';
-
-export interface PointSettings {
+export interface PointSettings extends RepeatSettings {
     title: string;
     start_date: string;
-    repeat: Repeat;
-    weekdays: number[];
-    interval: number | null;
-    weekday: number | null;
-    month_day: number | null;
     show_task: boolean;
     from_time: string | null;
     to_time: string | null;
@@ -35,15 +29,20 @@ export interface PointMonth {
     items: { id: string; title: string; achieved: number; due: number }[];
 }
 
-export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 export function repeatLabel(rule: PointSettings) {
+    const interval = rule.interval ?? 1;
     switch (rule.repeat) {
         case 'daily': return 'Every day';
         case 'weekdays': return rule.weekdays.map(day => WEEKDAYS[day]).join(', ');
-        case 'interval': return `Every ${rule.interval} days`;
-        case 'weekly': return rule.weekday === null ? 'Every week' : `Every week · ${WEEKDAYS[rule.weekday]}`;
-        case 'monthly': return rule.month_day === null ? 'Every month' : `Every month · day ${rule.month_day}`;
+        case 'interval': return interval === 1 ? 'Every day' : `Every ${interval} days`;
+        case 'weekly': {
+            const label = interval === 1 ? 'Every week' : `Every ${interval} weeks`;
+            return rule.weekday === null ? label : `${label} · ${WEEKDAYS[rule.weekday]}`;
+        }
+        case 'monthly': {
+            const label = interval === 1 ? 'Every month' : `Every ${interval} months`;
+            return rule.month_day === null ? label : `${label} · day ${rule.month_day}`;
+        }
     }
 }
 

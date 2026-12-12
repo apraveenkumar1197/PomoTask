@@ -1,5 +1,7 @@
 import Base from "../api/Base";
 
+/** @typedef {import('../../utils/repeat').RepeatSettings} RepeatSettings */
+
 export default class Task {
     /**
      * @param {string | null} filter
@@ -36,6 +38,7 @@ export default class Task {
      * @param {string | null} taskNotes
      * @param {string[] | null} taskTags
      * @param {any | null} taskGoal
+     * @param {RepeatSettings | null} [repeat]
      */
     static create(
         taskTitle,
@@ -47,7 +50,8 @@ export default class Task {
         taskRemindAt = null,
         taskNotes = null,
         taskTags = null,
-        taskGoal = null
+        taskGoal = null,
+        repeat
     ) {
         return Base.post('task/create', {
             task: Task.formatTaskData(null,
@@ -61,7 +65,9 @@ export default class Task {
                 taskRemindAt,
                 taskNotes,
                 taskTags,
-                taskGoal)
+                taskGoal,
+                null,
+                repeat)
         });
     }
 
@@ -87,6 +93,7 @@ export default class Task {
      * @param {string[] | null} taskTags
      * @param {any | null} taskGoal
      * @param {string | null} taskStatusReason
+     * @param {RepeatSettings | null} [repeat]
      */
     static update(
         taskId,
@@ -101,7 +108,8 @@ export default class Task {
         taskNotes = null,
         taskTags = null,
         taskGoal = null,
-        taskStatusReason = null
+        taskStatusReason = null,
+        repeat
     ) {
         let taskData = Task.formatTaskData(taskId,
             taskTitle,
@@ -115,7 +123,8 @@ export default class Task {
             taskNotes,
             taskTags,
             taskGoal,
-            taskStatusReason);
+            taskStatusReason,
+            repeat);
 
         return Base.patch(`task/${taskId}`, {
             task: taskData
@@ -136,6 +145,7 @@ export default class Task {
      * @param {string[] | null} taskTags
      * @param {any | null} taskGoal
      * @param {string | null} taskStatusReason
+     * @param {RepeatSettings | null} [repeat]
      */
     static formatTaskData(taskId,
         taskTitle,
@@ -149,7 +159,8 @@ export default class Task {
         taskNotes = null,
         taskTags = null,
         taskGoal = null,
-        taskStatusReason = null) {
+        taskStatusReason = null,
+        repeat) {
         var taskData = {};
 
         if (taskTitle != null) taskData['title'] = taskTitle;
@@ -163,6 +174,7 @@ export default class Task {
         if (taskRemindAt != null) taskData['reminder_date_time'] = taskRemindAt;
         if (taskNotes != null) taskData['notes'] = taskNotes;
         if (taskTags != null) taskData['tags'] = taskTags;
+        if (repeat !== undefined) taskData['repeat'] = repeat;
         if (taskGoal != null) {
             if (taskGoal.id !== undefined)
                 taskData['goal'] = taskGoal.id;

@@ -81,8 +81,10 @@ export default function PointsScreen() {
             <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 <View style={styles.header}>
                     <Text variant="headlineSmall" style={styles.heading}>{section === 'all' ? 'All items' : 'Manage items'}</Text>
-                    <Button mode="contained" icon={() => <Plus size={16} color="#fff" />}
-                        onPress={() => setEditor({ item: null })} disabled={loading}>Add item</Button>
+                    {section === 'manage' && (
+                        <Button mode="contained" icon={() => <Plus size={16} color="#fff" />}
+                            onPress={() => setEditor({ item: null })} disabled={loading}>Add item</Button>
+                    )}
                 </View>
                 {section === 'all' && (
                     <View style={styles.dateRow}>
@@ -102,7 +104,9 @@ export default function PointsScreen() {
                     <View style={[styles.card, styles.empty]}>
                         <Text variant="titleMedium">{items.length ? 'No items due on this date' : 'No items yet'}</Text>
                         {!items.length && (
-                            <Text style={styles.meta}>Add an item and choose how often you want to achieve it.</Text>
+                            <Text style={styles.meta}>{section === 'all'
+                                ? 'Add an item from Manage items.'
+                                : 'Add an item and choose how often you want to achieve it.'}</Text>
                         )}
                     </View>
                 ) : visibleItems.map(item => {

@@ -10,6 +10,8 @@ import Task from '../src/repo/Task';
 import { cancelReminder, scheduleReminder } from '../utils/notifications';
 import { dateTimeCeilTo15Minutes } from '../utils/time';
 import CustomDateTimePicker from './CustomDateTimePicker';
+import RepeatFields from './RepeatFields';
+import { RepeatDraft, repeatDraft, repeatPayload } from '@/utils/repeat';
 
 interface TaskEditModalProps {
     visible: boolean;
@@ -23,6 +25,9 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
     const [important, setImportant] = useState(false);
     const [myDay, setMyDay] = useState(false);
     const [dueDate, setDueDate] = useState<Date | null>(null);
+    const [repeat, setRepeat] = useState(repeatDraft);
+    const [canRepeat, setCanRepeat] = useState(false);
+    const [repeatChanged, setRepeatChanged] = useState(false);
     const [fromTime, setFromTime] = useState<Date | null>(null);
     const [toTime, setToTime] = useState<Date | null>(null);
     const [reminder, setReminder] = useState<Date | null>(null);
@@ -94,6 +99,9 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
             setStatus(String(task.status));
             const linked = task.record_type === 'point_task';
             setLinkedPoint(linked);
+            setCanRepeat(task.record_type === 'task');
+            setRepeat(repeatDraft(task.repeat));
+            setRepeatChanged(false);
             setStatuses((statuses || []).filter((option: { value: string }) => !linked || option.value !== '3'));
             setStatusReason(task.cancellation_reason || '');
 
@@ -118,7 +126,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
         setLoading(true);
         setSaveError('');
         try {
-
+            const schedule = canRepeat && repeatChanged ? repeatPayload(repeat) : undefined;
+            if (schedule && !dueDate) throw new Error('Set a due date for the repeating task.');
             await Task.update(
                 taskId,
                 title,
@@ -132,7 +141,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                 notes,
                 tags,
                 goal,
-                statusReason
+                statusReason,
+                schedule
             );
 
             if (reminder) {
@@ -149,7 +159,7 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
             onTaskUpdated();
             onDismiss();
         } catch (err: any) {
-            setSaveError(err?.response?.data?.msg || 'Could not update the task.');
+            setSaveError(err?.response?.data?.msg || err?.message || 'Could not update the task.');
         } finally {
             setLoading(false);
         }
@@ -318,6 +328,18 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                                         />
                                     )}
                                 </View>
+
+                                {canRepeat && (
+                                    <View style={{ marginBottom: 16 }}>
+                                        <RepeatFields value={repeat} onChange={(value: RepeatDraft) => {
+                                            setRepeat(value);
+                                            setRepeatChanged(true);
+                                        }} allowNever disabled={loading} />
+                                        {(repeat.repeat !== 'never' || repeatChanged) && (
+                                            <HelperText type="info">Repeat changes apply to future occurrences.</HelperText>
+                                        )}
+                                    </View>
+                                )}
 
                                 <View style={styles.row}>
                                     <Button mode="text" onPress={() => setShowFromTimePicker(true)} compact textColor={NEUTRAL[900]}>From: {fromTime ? fromTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Any'}</Button>
