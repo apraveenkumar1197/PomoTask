@@ -28,18 +28,20 @@ class Command(BaseCommand):
 
         telegram = TelegramClient()
 
-        archive_path = self._dump_database()
+        backup_time = datetime.now()
+        archive_path = self._dump_database(backup_time)
         if archive_path is None:
             telegram.send('Pomotask backup failed', 'mongodump failed, see the backup log.')
             return
 
+        dest_path = f'{DROPBOX_FOLDER}/{backup_time:%Y-%m}/{os.path.basename(archive_path)}'
         try:
-            uploaded = self._upload_to_dropbox(archive_path, dbx)
+            uploaded = self._upload_to_dropbox(archive_path, dbx, dest_path)
         finally:
             os.remove(archive_path)
 
         if uploaded:
-            telegram.send('Pomotask backup done', f'Uploaded {os.path.basename(archive_path)} to Dropbox.')
+            telegram.send('Pomotask backup done', f'Uploaded to Dropbox: {dest_path}')
         else:
             telegram.send('Pomotask backup failed', 'Dropbox upload failed, see the backup log.')
 
@@ -64,14 +66,13 @@ class Command(BaseCommand):
 
         return None
 
-    def _dump_database(self):
+    def _dump_database(self, backup_time):
         db_host = config('DB_HOST', default='localhost')
         db_name = config('DB_NAME', default='pomotask')
         db_user = config('DB_USER', default=None)
         db_password = config('DB_PASSWORD', default=None)
 
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        archive_path = os.path.join(tempfile.gettempdir(), f'pomotask_{timestamp}.archive')
+        archive_path = os.path.join(tempfile.gettempdir(), f'pomotask_{backup_time:%Y%m%d_%H%M%S}.archive')
 
         # This mongodump build's argument parser requires --flag=value syntax;
         # space-separated --flag value breaks it (misparses a later argument
@@ -102,15 +103,13 @@ class Command(BaseCommand):
 
         return archive_path
 
-    def _upload_to_dropbox(self, file_path, dbx):
+    def _upload_to_dropbox(self, file_path, dbx, dest_path):
         try:
             dbx.users_get_current_account()
         except AuthError:
             self.stderr.write('Dropbox credentials are invalid or expired.')
             return False
 
-        file_name = os.path.basename(file_path)
-        dest_path = f"{DROPBOX_FOLDER}/{file_name}"
         file_size = os.path.getsize(file_path)
 
         with open(file_path, 'rb') as f:
