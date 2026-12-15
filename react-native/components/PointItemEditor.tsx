@@ -1,16 +1,10 @@
 import { BRAND, NEUTRAL, RADIUS, SURFACE } from '@/constants/theme';
-import Points, { PointItem, PointSettings, Repeat, WEEKDAYS, pointsError } from '@/src/repo/Points';
+import Points, { PointItem, PointSettings, pointsError } from '@/src/repo/Points';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Button, Checkbox, Chip, HelperText, Modal, Portal, Text, TextInput } from 'react-native-paper';
-
-const REPEAT_OPTIONS: { value: Repeat; label: string }[] = [
-    { value: 'daily', label: 'Every day' },
-    { value: 'weekdays', label: 'Selected weekdays' },
-    { value: 'interval', label: 'Every N days' },
-    { value: 'weekly', label: 'Every week' },
-    { value: 'monthly', label: 'Every month' },
-];
+import { Button, Checkbox, HelperText, Modal, Portal, Text, TextInput } from 'react-native-paper';
+import RepeatFields from './RepeatFields';
+import { repeatDraft, repeatPayload } from '@/utils/repeat';
 
 interface Props {
     item: PointItem | null;
@@ -24,29 +18,18 @@ export default function PointItemEditor({ item, today, onDismiss, onSaved }: Pro
     const settings = item?.settings;
     const [title, setTitle] = useState(settings?.title ?? '');
     const [start, setStart] = useState(settings?.start_date ?? today);
-    const [repeat, setRepeat] = useState<Repeat>(settings?.repeat ?? 'daily');
-    const [weekdays, setWeekdays] = useState(settings?.weekdays ?? []);
-    const [weekday, setWeekday] = useState<number | null>(settings?.weekday ?? null);
-    const [monthDay, setMonthDay] = useState(settings?.month_day?.toString() ?? '');
-    const [interval, setInterval] = useState(settings?.interval?.toString() ?? '3');
+    const [schedule, setSchedule] = useState(() => ({ ...repeatDraft(settings), repeat: settings?.repeat ?? 'daily' }));
     const [showTask, setShowTask] = useState(settings?.show_task ?? false);
     const [from, setFrom] = useState(settings?.from_time?.slice(0, 5) ?? '');
     const [to, setTo] = useState(settings?.to_time?.slice(0, 5) ?? '');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
 
-    const needsTaskDate = (repeat === 'weekly' && weekday === null) ||
-        (repeat === 'monthly' && !monthDay.trim());
+    const needsTaskDate = (schedule.repeat === 'weekly' && schedule.weekday === null) ||
+        (schedule.repeat === 'monthly' && !schedule.month_day.trim());
 
     const save = async () => {
-        const data: PointSettings = {
-            title: title.trim(), start_date: start.trim(), repeat, weekdays,
-            weekday, month_day: monthDay.trim() ? Number(monthDay) : null,
-            interval: interval.trim() ? Number(interval) : null, show_task: showTask,
-            from_time: showTask ? from.trim() : null,
-            to_time: showTask ? to.trim() : null,
-        };
-        if (!data.title) {
+        if (!title.trim()) {
             setError('Enter an item name.');
             return;
         }
@@ -58,10 +41,17 @@ export default function PointItemEditor({ item, today, onDismiss, onSaved }: Pro
         setSaving(true);
         setError('');
         try {
+            const recurrence = repeatPayload(schedule);
+            if (!recurrence) return;
+            const data: PointSettings = {
+                ...recurrence, title: title.trim(), start_date: start.trim(), show_task: showTask,
+                from_time: showTask ? from.trim() : null,
+                to_time: showTask ? to.trim() : null,
+            };
             const result = await Points.save(data, item?.id);
             onSaved(result.effective);
         } catch (err) {
-            setError(pointsError(err, 'Could not save this item. Try again.'));
+            setError(pointsError(err, err instanceof Error ? err.message : 'Could not save this item. Try again.'));
         } finally {
             setSaving(false);
         }
@@ -78,38 +68,9 @@ export default function PointItemEditor({ item, today, onDismiss, onSaved }: Pro
                         maxLength={120} editable={!saving} />
                     {!item && <TextInput mode="outlined" label="Start date (YYYY-MM-DD)" value={start}
                         onChangeText={setStart} autoCapitalize="none" editable={!saving} />}
-                    <Text variant="labelLarge" style={styles.label}>Repeat for</Text>
-                    <View style={styles.choices}>
-                        {REPEAT_OPTIONS.map(option => (
-                            <Chip key={option.value} selected={repeat === option.value}
-                                onPress={() => setRepeat(option.value)} disabled={saving}>
-                                {option.label}
-                            </Chip>
-                        ))}
-                    </View>
-                    {repeat === 'interval' && <TextInput mode="outlined" label="Days between occurrences"
-                        value={interval} onChangeText={setInterval} keyboardType="number-pad" editable={!saving} />}
-                    {(repeat === 'weekly' || repeat === 'weekdays') && (
-                        <>
-                            <Text variant="labelLarge" style={styles.label}>
-                                {repeat === 'weekly' ? 'Planned weekday (optional)' : 'Repeat on'}
-                            </Text>
-                            <View style={styles.choices}>
-                                {repeat === 'weekly' && <Chip selected={weekday === null}
-                                    onPress={() => setWeekday(null)} disabled={saving}>Any day</Chip>}
-                                {WEEKDAYS.map((label, day) => (
-                                    <Chip key={label} selected={repeat === 'weekly' ? weekday === day : weekdays.includes(day)}
-                                        onPress={() => repeat === 'weekly'
-                                            ? setWeekday(day)
-                                            : setWeekdays(current => current.includes(day) ? current.filter(d => d !== day) : [...current, day])}
-                                        disabled={saving}>{label}</Chip>
-                                ))}
-                            </View>
-                        </>
-                    )}
-                    {repeat === 'monthly' && <TextInput mode="outlined" label="Planned day of month (optional)"
-                        value={monthDay} onChangeText={setMonthDay} keyboardType="number-pad"
-                        placeholder="1–31, or leave blank" editable={!saving} />}
+                    <RepeatFields value={schedule} onChange={value => {
+                        if (value.repeat !== 'never') setSchedule({ ...value, repeat: value.repeat });
+                    }} disabled={saving} />
                     <View style={styles.taskSection}>
                         <Checkbox.Item label="Show as task" status={showTask ? 'checked' : 'unchecked'}
                             position="leading" color={BRAND.primary} onPress={() => setShowTask(value => !value)}
@@ -148,8 +109,6 @@ const styles = StyleSheet.create({
     modal: { backgroundColor: SURFACE.card, borderRadius: RADIUS.xl, alignSelf: 'center', width: '94%', maxWidth: 570 },
     form: { padding: 20, gap: 12 },
     title: { color: NEUTRAL[900], fontWeight: '700' },
-    label: { color: NEUTRAL[700], marginTop: 4 },
-    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     taskSection: { borderTopWidth: 1, borderColor: NEUTRAL[200], gap: 8, marginTop: 4, paddingTop: 4 },
     checkbox: { paddingHorizontal: 0 },
     timeFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

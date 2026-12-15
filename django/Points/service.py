@@ -3,8 +3,8 @@ from django.db.models import Q
 
 from Points.models import PointItem, PointOccurrence
 from Points.schedule import (
-    DAY, REPEATS, current_occurrence, dates, occurrence_on, occurrences_between, parse_date, parse_time,
-    rule_at, today,
+    DAY, current_occurrence, next_occurrence, occurrence_on, occurrences_between, parse_date, parse_time,
+    rule_at, today, validate_repeat,
 )
 from Task.enums.status import Status
 from Task.models import Task
@@ -12,37 +12,18 @@ from Task.models import Task
 
 def validate_item(data, day):
     title = data.get('title')
-    repeat = data.get('repeat')
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 120:
         raise ValueError('Enter an item name of up to 120 characters.')
-    if repeat not in REPEATS:
-        raise ValueError('Choose a repeat schedule.')
+    repeat = validate_repeat(data)
     start = parse_date(data.get('start_date'))
     show_task = data.get('show_task', False)
     if type(show_task) is not bool:
         raise ValueError('Show as task must be on or off.')
     rule = {
-        'title': title.strip(), 'repeat': repeat, 'start_date': start.isoformat(),
+        'title': title.strip(), **repeat, 'start_date': start.isoformat(),
         'effective': day.isoformat(), 'show_task': show_task,
-        'weekdays': [], 'weekday': None, 'month_day': None, 'interval': None,
         'from_time': None, 'to_time': None,
     }
-    if repeat == 'weekdays':
-        weekdays = data.get('weekdays')
-        if not isinstance(weekdays, list) or not weekdays or any(type(d) is not int or not 0 <= d <= 6 for d in weekdays):
-            raise ValueError('Choose at least one weekday.')
-        rule['weekdays'] = sorted(set(weekdays))
-    for kind, field, minimum, maximum in (
-        ('weekly', 'weekday', 0, 6), ('monthly', 'month_day', 1, 31), ('interval', 'interval', 1, 365),
-    ):
-        if repeat != kind:
-            continue
-        value = data.get(field)
-        if value is None and kind != 'interval':
-            continue
-        if type(value) is not int or not minimum <= value <= maximum:
-            raise ValueError(f'Choose a value from {minimum} to {maximum} for {field.replace("_", " ")}.')
-        rule[field] = value
     if show_task:
         start_time = parse_time(data.get('from_time'))
         end_time = parse_time(data.get('to_time'))
@@ -66,8 +47,9 @@ def save_item(data, item=None):
         rule['start_date'] = active_rule['start_date']
         effective = day
         active = occurrence_on(item, day)
-        cadence = ('repeat', 'weekdays', 'interval')
-        if active is not None and any(rule[field] != active_rule[field] for field in cadence):
+        changed = (rule['repeat'] != active_rule['repeat'] or rule['weekdays'] != active_rule['weekdays']
+                   or (rule['interval'] or 1) != (active_rule['interval'] or 1))
+        if active is not None and changed:
             effective = active.end + DAY
         rule['effective'] = effective.isoformat()
         item.revisions = [r for r in item.revisions if r['effective'] < rule['effective']] + [rule]
@@ -97,11 +79,6 @@ def load_states(occurrences):
 
 def achieved(record, task):
     return str(task.status) == Status.Done if task is not None else bool(record and record.achieved)
-
-
-def next_occurrence(item, day):
-    start = max(day, parse_date(item.revisions[0]['start_date']))
-    return next((d for d in dates(start, start + DAY * 366) if occurrence_on(item, d)), None)
 
 
 def list_items(day):

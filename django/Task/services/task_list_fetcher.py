@@ -1,11 +1,12 @@
 from django.db.models import Q
 
-from Points.schedule import today
+from Points.schedule import DAY, today
 from Points.service import points_for_today
 from Task.formatters.task_list_formatter import TaskListFormatter
 from Task.models import Task
 from Task.models.tags import Tags
 from Task.services.service_response import ServiceResponse
+from Task.services.task_repeat import materialize_repeating_tasks
 
 
 class TaskListFetcher:
@@ -16,14 +17,15 @@ class TaskListFetcher:
 
     def fetch(self):
         day = today()
+        materialize_repeating_tasks(day, day, catch_up=True)
+        if self.filter == 'planned':
+            materialize_repeating_tasks(day + DAY, day + DAY * 35)
         point_tasks = points_for_today(day)
         regular_tasks = ~Q(record_type=Task.RECORD_TYPE_POINT)
         if self.filter == 'important':
             tasks = Task.objects.important()
         elif self.filter == 'my_day':
-            tasks = Task.objects.not_done().filter(
-                (regular_tasks & (Q(due_date=day) | Q(my_day_date=day))) | point_tasks
-            )
+            tasks = Task.objects.not_done().my_day(day, point_tasks)
         elif self.filter == 'planned':
             tasks = Task.objects.planned()
         elif self.filter == 'task-history':
@@ -50,7 +52,7 @@ class TaskListFetcher:
             tasks = self.tag_filtered_ids(tasks)
 
         if self.filter not in ('my_day', 'planned', 'task-history'):
-            tasks = tasks.filter(regular_tasks | point_tasks)
+            tasks = tasks.filter(regular_tasks | point_tasks).exclude(repeat_date__gt=day.isoformat())
         if self.filter == 'planned':
             tasks = tasks.filter(regular_tasks | Q(due_date__gte=day))
         tasks = list(tasks)

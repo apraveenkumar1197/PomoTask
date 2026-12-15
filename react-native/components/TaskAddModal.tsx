@@ -1,13 +1,16 @@
 import { Calendar, Clock, Lightbulb, Star } from 'lucide-react-native';
+import dayjs from 'dayjs';
 import React, { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, IconButton, Modal, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Chip, HelperText, IconButton, Modal, Portal, Text, TextInput } from 'react-native-paper';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BRAND, NEUTRAL, RADIUS, SHADOWS, SURFACE } from '@/constants/theme';
 import Task from '../src/repo/Task';
 import { scheduleReminder } from '../utils/notifications';
 import { dateTimeCeilTo15Minutes } from '../utils/time';
 import CustomDateTimePicker from './CustomDateTimePicker';
+import RepeatFields from './RepeatFields';
+import { repeatDraft, repeatPayload } from '@/utils/repeat';
 
 interface TaskAddModalProps {
     visible: boolean;
@@ -23,6 +26,8 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
     const [important, setImportant] = useState(false);
     const [myDay, setMyDay] = useState(false);
     const [dueDate, setDueDate] = useState<Date | null>(null);
+    const [repeat, setRepeat] = useState(repeatDraft);
+    const [saveError, setSaveError] = useState('');
     const [fromTime, setFromTime] = useState<Date | null>(null);
     const [toTime, setToTime] = useState<Date | null>(null);
     const [reminder, setReminder] = useState<Date | null>(null);
@@ -58,6 +63,7 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
     useEffect(() => {
         if (visible) {
             fetchInitData();
+            setSaveError('');
             if (initialDate) setDueDate(initialDate);
             if (initialFromTime) setFromTime(initialFromTime);
             if (initialToTime) setToTime(initialToTime);
@@ -84,19 +90,22 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
     const handleCreate = async () => {
         if (!title.trim()) return;
         setLoading(true);
+        setSaveError('');
         try {
-            // @ts-ignore
+            const schedule = repeatPayload(repeat);
+            if (schedule && !dueDate) throw new Error('Set a due date for the repeating task.');
             const res = await Task.create(
                 title,
                 myDay,
                 important,
-                dueDate?.toISOString().split('T')[0],
+                dueDate ? dayjs(dueDate).format('YYYY-MM-DD') : null,
                 fromTime?.toTimeString().split(' ')[0],
                 toTime?.toTimeString().split(' ')[0],
                 reminder?.toISOString(),
                 notes,
                 tags,
-                goal
+                goal,
+                schedule ?? undefined
             );
 
             if (reminder && res.data?.data?.task?.id) {
@@ -111,8 +120,8 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
             onTaskAdded();
             resetForm();
             onDismiss();
-        } catch (err) {
-            console.error("Failed to create task", err);
+        } catch (err: any) {
+            setSaveError(err?.response?.data?.msg || err?.message || 'Could not create the task.');
         } finally {
             setLoading(false);
         }
@@ -123,6 +132,7 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
         setImportant(false);
         setMyDay(false);
         setDueDate(null);
+        setRepeat(repeatDraft());
         setFromTime(null);
         setToTime(null);
         setReminder(null);
@@ -213,6 +223,13 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
                                     }}
                                     onClose={() => setShowReminderPicker(false)}
                                 />
+                            )}
+                        </View>
+
+                        <View style={{ marginBottom: 16 }}>
+                            <RepeatFields value={repeat} onChange={setRepeat} allowNever disabled={loading} />
+                            {repeat.repeat !== 'never' && (
+                                <HelperText type="info">The due date sets the first occurrence. Future occurrences follow this schedule.</HelperText>
                             )}
                         </View>
 
@@ -310,6 +327,7 @@ export default function TaskAddModal({ visible, onDismiss, onTaskAdded, initialD
                         </View>
                     </ScrollView>
 
+                    {!!saveError && <HelperText type="error">{saveError}</HelperText>}
                     <View style={styles.footer}>
                         <Button mode="outlined" onPress={onDismiss} style={styles.footerBtn}>Cancel</Button>
                         <Button

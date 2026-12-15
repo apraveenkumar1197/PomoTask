@@ -4,6 +4,7 @@ from Task.enums.status import Status
 from Task.formatters.calendar_task_list_formatter import CalendarTaskListFormatter
 from Task.models import Task
 from Task.services.service_response import ServiceResponse
+from Task.services.task_repeat import materialize_repeating_tasks
 
 
 class CalendarTaskFetcher:
@@ -15,6 +16,7 @@ class CalendarTaskFetcher:
         day = today()
         start = self.from_date or day - DAY * 7
         end = self.to_date or day + DAY * 35
+        materialize_repeating_tasks(start, end)
         linked = materialize_tasks(start, end)
         tasks = (Task.objects
                  .not_done()

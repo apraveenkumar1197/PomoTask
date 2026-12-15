@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from Task.clients.telegram_client import TelegramClient
 from Task.models import Task
+from Task.services.task_repeat import materialize_repeating_tasks
 
 DEFAULT_SEND_TIME = time(8, 0)
 LEAD_TIME = timedelta(minutes=30)
@@ -15,8 +16,8 @@ MAX_TITLE_WIDTH = 30
 
 
 class Command(BaseCommand):
-    help = ("Sends today's planned (timed) tasks to Telegram as a table, at 08:00 or "
-            "30 minutes before the first task, whichever is earlier")
+    help = ("Sends today's unfinished tasks to Telegram as a table, at 08:00 or "
+            "30 minutes before the earliest planned start, whichever is earlier")
 
     def add_arguments(self, parser):
         mode = parser.add_mutually_exclusive_group()
@@ -47,19 +48,20 @@ class Command(BaseCommand):
         tz = ZoneInfo(config('NOTIFICATION_TIMEZONE', default='UTC'))
         now = timezone.now().astimezone(tz).replace(second=0, microsecond=0)
 
+        materialize_repeating_tasks(now.date(), now.date(), catch_up=True)
         tasks = list(Task.objects.not_done()
                      .filter(due_date=now.date())
-                     .exclude(from_time=None)
                      .order_by('from_time'))
         print(f"Tasks count :: #{len(tasks)}")
         if not tasks:
             if send_now or dry_run:
-                self.stdout.write(f'No unfinished tasks with a start time on {now.date()} ({tz.key}).')
+                self.stdout.write(f'No unfinished tasks due on {now.date()} ({tz.key}).')
             return
 
-        send_at = self._send_at(now.date(), [item.from_time for item in tasks if item.from_time][0], tz)
+        tasks.sort(key=lambda task: task.from_time is None)
+        send_at = self._send_at(now.date(), tasks[0].from_time, tz)
         if dry_run:
-            self.stdout.write(f'{len(tasks)} timed task(s) for {now.date()} ({tz.key}).')
+            self.stdout.write(f'{len(tasks)} task(s) due on {now.date()} ({tz.key}).')
             self.stdout.write(f'Current time: {now:%H:%M}. Scheduled send: {send_at:%H:%M}.')
             return
 
@@ -74,6 +76,8 @@ class Command(BaseCommand):
     @staticmethod
     def _send_at(day, first_start, tz):
         default = datetime.combine(day, DEFAULT_SEND_TIME, tzinfo=tz)
+        if first_start is None:
+            return default
         before_first = datetime.combine(day, first_start, tzinfo=tz) - LEAD_TIME
         midnight = datetime.combine(day, time(0, 0), tzinfo=tz)
         return max(min(default, before_first), midnight).replace(second=0, microsecond=0)

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from Points.schedule import occurrence_on, occurrences_between
+from Points.schedule import next_occurrence, occurrence_on, occurrences_between
 from Points.service import monthly_summary
 
 
@@ -34,6 +34,11 @@ class RecurrenceTests(SimpleTestCase):
         self.assertEqual(occurrence_on(flexible, first).id, occurrence_on(flexible, last).id)
         self.assertIsNone(occurrence_on(flexible, first).planned_date)
         self.assertEqual(occurrence_on(point('monthly', month_day=31), first).planned_date, last)
+
+    def test_next_occurrence_respects_multi_month_intervals(self):
+        item = point('monthly', interval=24)
+        self.assertIsNone(occurrence_on(item, date(2027, 1, 1)))
+        self.assertEqual(next_occurrence(item, date(2026, 2, 1)), date(2028, 1, 1))
 
     def test_week_spanning_two_months_belongs_to_the_month_it_ends_in(self):
         item = point('weekly', effective='2026-12-27', start_date='2026-12-27')
