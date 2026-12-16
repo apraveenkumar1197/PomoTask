@@ -3,9 +3,11 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.db.models import Q
 from django.test import SimpleTestCase
 
 from Task.management.commands import daily_plan_notification
+from Task.services import task_list_fetcher
 from Task.services.task_repeat import occurrence_id, scheduled_on, validate_task_repeat
 
 
@@ -46,6 +48,48 @@ class TaskRepeatTests(SimpleTestCase):
         self.assertFalse(scheduled_on(item, date(2026, 12, 10)))
         self.assertEqual(occurrence_id(item, first), item.id)
         self.assertEqual(occurrence_id(item, second), previous_id)
+
+
+class TaskListRepeatVisibilityTests(SimpleTestCase):
+    def test_tasks_shows_new_future_repeat_and_avoids_duplicate_occurrences(self):
+        tasks = [
+            self.task('later', 'new-series', '2027-01-12'),
+            self.task('first', 'new-series', '2026-12-29'),
+            self.task('due-today', 'active-series', '2026-12-15'),
+            self.task('next-after-today', 'active-series', '2026-12-16'),
+            self.task('regular'),
+        ]
+        self.assertEqual(self.visible_ids(None, tasks), ['first', 'due-today', 'regular'])
+
+    def test_planned_keeps_upcoming_occurrences(self):
+        tasks = [
+            self.task('first', 'new-series', '2026-12-29'),
+            self.task('later', 'new-series', '2027-01-12'),
+        ]
+        self.assertEqual(self.visible_ids('planned', tasks), ['first', 'later'])
+
+    def task(self, identifier, repeat_series_id=None, repeat_date=None):
+        return SimpleNamespace(
+            id=identifier, tags=[], view_order={}, repeat_series_id=repeat_series_id, repeat_date=repeat_date,
+        )
+
+    def visible_ids(self, task_filter, tasks):
+        with (
+            patch.object(task_list_fetcher, 'today', return_value=date(2026, 12, 15)),
+            patch.object(task_list_fetcher, 'materialize_repeating_tasks'),
+            patch.object(task_list_fetcher, 'points_for_today', return_value=Q(id__in=[])),
+            patch.object(task_list_fetcher.Task, 'objects') as task_manager,
+            patch.object(task_list_fetcher.Tags, 'objects') as tag_manager,
+            patch.object(task_list_fetcher, 'TaskListFormatter') as formatter,
+        ):
+            queries = [task_manager.not_done.return_value, task_manager.planned.return_value]
+            for query in queries:
+                query.filter.return_value = tasks
+            tag_manager.filter.return_value.values_list.return_value = []
+            tag_manager.values_list.return_value = []
+            formatter.side_effect = lambda visible, _: SimpleNamespace(format=lambda: [task.id for task in visible])
+            result = task_list_fetcher.TaskListFetcher({'filter': task_filter, 'tag_names': []}, None).fetch()
+            return result.data()['tasks']
 
 
 class DailyPlanNotificationTests(SimpleTestCase):

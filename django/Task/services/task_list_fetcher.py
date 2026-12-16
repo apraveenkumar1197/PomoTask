@@ -9,6 +9,27 @@ from Task.services.service_response import ServiceResponse
 from Task.services.task_repeat import materialize_repeating_tasks
 
 
+def show_next_future_repeats(tasks, day):
+    cutoff = day.isoformat()
+    open_series = set()
+    future_ids = set()
+    next_by_series = {}
+    for task in tasks:
+        series_id = task.repeat_series_id
+        if not series_id:
+            continue
+        if not task.repeat_date or task.repeat_date <= cutoff:
+            open_series.add(series_id)
+            continue
+        future_ids.add(task.id)
+        nearest = next_by_series.get(series_id)
+        if nearest is None or task.repeat_date < nearest.repeat_date:
+            next_by_series[series_id] = task
+
+    next_ids = {task.id for series_id, task in next_by_series.items() if series_id not in open_series}
+    return [task for task in tasks if task.id not in future_ids or task.id in next_ids]
+
+
 class TaskListFetcher:
     def __init__(self, filters, search_term):
         self.filter = filters['filter']
@@ -52,10 +73,11 @@ class TaskListFetcher:
             tasks = self.tag_filtered_ids(tasks)
 
         if self.filter not in ('my_day', 'planned', 'task-history'):
-            tasks = tasks.filter(regular_tasks | point_tasks).exclude(repeat_date__gt=day.isoformat())
-        if self.filter == 'planned':
-            tasks = tasks.filter(regular_tasks | Q(due_date__gte=day))
-        tasks = list(tasks)
+            tasks = show_next_future_repeats(list(tasks.filter(regular_tasks | point_tasks)), day)
+        elif self.filter == 'planned':
+            tasks = list(tasks.filter(regular_tasks | Q(due_date__gte=day)))
+        else:
+            tasks = list(tasks)
         view_key = None if self.filter == 'task-history' else (self.filter or 'default')
         if view_key:
             tasks.sort(key=lambda t: (t.view_order or {}).get(view_key, float('inf')))
