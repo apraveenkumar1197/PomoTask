@@ -16,7 +16,7 @@ class JWTMiddleware:
 
     def __call__(self, request):
         # 1. Check if the path is in the whitelist
-        if any(request.path.startswith(path) for path in self.whitelist):
+        if request.path_info == '/auth/refresh' or any(request.path.startswith(path) for path in self.whitelist):
             return self.get_response(request)
 
         # 2. Get the Authorization header

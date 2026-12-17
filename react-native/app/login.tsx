@@ -3,6 +3,7 @@ import { StyleSheet, View, Image, KeyboardAvoidingView, Platform, ScrollView } f
 import { TextInput, Button, Text, Surface, useTheme, ActivityIndicator } from 'react-native-paper';
 import { useAuth } from '@/src/contexts/AuthContext';
 import Base from '@/src/api/Base';
+import MyDayWidget from '@/src/providers/MyDayWidget';
 import { Stack } from 'expo-router';
 
 export default function LoginScreen() {
@@ -23,10 +24,14 @@ export default function LoginScreen() {
     setError('');
     try {
       // Pointing to auth/login endpoint as discovered in backend urls.py
-      const response = await Base.post('auth/login', { username, password }, false);
+      const response = await Base.post('auth/login', {
+        username,
+        password,
+        ...(MyDayWidget ? { remember_session: true } : {}),
+      }, false);
       
       if (response.data && response.data.data && response.data.data.token) {
-        login(response.data.data.token);
+        await login(response.data.data.token, response.data.data.refresh_token);
       } else {
         setError(response.data.msg || 'Login failed');
       }

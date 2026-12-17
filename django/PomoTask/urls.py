@@ -27,6 +27,7 @@ from Task.task_views import TaskViews
 
 urlpatterns = [
     path('auth/login', GeneralView.login, name='auth-login'),
+    path('auth/refresh', GeneralView.refresh_session, name='auth-refresh'),
     path('dashi/details', GeneralView.dashboard, name='dashi-details'),
     path('task/new', TaskViews.task_init_data, name='task-init-data'),
     path('task/create', TaskViews.create_task, name='create-task'),

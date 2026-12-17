@@ -1,6 +1,6 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Calendar, Lightbulb, Pencil, Plus, Star, Timer } from 'lucide-react-native';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dimensions, FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import {
     ActivityIndicator,
@@ -26,6 +26,7 @@ const IS_WEB = Platform.OS === 'web' && SCREEN_WIDTH > 768;
 
 export default function TasksScreen() {
     const router = useRouter();
+    const { myDayWidget, widgetTaskId } = useLocalSearchParams<{ myDayWidget?: string; widgetTaskId?: string }>();
     const [tasks, setTasks] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
@@ -40,6 +41,19 @@ export default function TasksScreen() {
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
     const [addTaskTitle, setAddTaskTitle] = useState('');
     const [updatingTasks, setUpdatingTasks] = useState<string[]>([]);
+
+    useEffect(() => {
+        if (Platform.OS !== 'android' || myDayWidget !== '1') return;
+        initialViewPending.current = false;
+        setActiveFilter('my_day');
+        setSelectedTag(null);
+        setSearchQuery('');
+        if (widgetTaskId) {
+            setSelectedTaskId(widgetTaskId);
+            setEditModalVisible(true);
+        }
+        router.setParams({ myDayWidget: undefined, widgetTaskId: undefined });
+    }, [myDayWidget, router, widgetTaskId]);
 
     const handleTagClick = async (event: any, tag: any) => {
         const tagName = typeof tag === 'string' ? tag : tag.name;
