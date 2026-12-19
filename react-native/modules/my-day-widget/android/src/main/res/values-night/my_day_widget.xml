@@ -1,0 +1,7 @@
+<resources>
+    <color name="my_day_widget_surface">#181925</color>
+    <color name="my_day_widget_row">#232538</color>
+    <color name="my_day_widget_text">#F3F4FB</color>
+    <color name="my_day_widget_secondary">#BDC0D0</color>
+    <color name="my_day_widget_accent">#B7B9F2</color>
+</resources>

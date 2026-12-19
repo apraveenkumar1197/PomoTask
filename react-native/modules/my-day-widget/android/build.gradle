@@ -1,0 +1,33 @@
+import groovy.json.JsonOutput
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.pomotask.widget'
+version = '1.0.0'
+
+def apiBase = providers.exec {
+  workingDir rootProject.projectDir.parentFile
+  commandLine 'node', '-e', '''
+    require('@expo/env').load(process.cwd(), { silent: true });
+    process.stdout.write(process.env.EXPO_PUBLIC_API_BASE_URL_MS1 || '');
+  '''
+}.standardOutput.asText.get()
+
+android {
+  namespace 'com.pomotask.widget'
+  buildFeatures {
+    buildConfig true
+  }
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    buildConfigField 'String', 'API_BASE_URL', JsonOutput.toJson(apiBase.trim())
+  }
+}
+
+dependencies {
+  implementation 'androidx.work:work-runtime:2.10.1'
+}

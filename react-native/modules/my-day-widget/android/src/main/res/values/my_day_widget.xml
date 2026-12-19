@@ -1,0 +1,22 @@
+<resources>
+    <string name="my_day_widget_label">Pomotask My Day</string>
+    <string name="my_day_widget_description">See your open My Day tasks</string>
+    <string name="my_day_widget_title">My Day</string>
+    <string name="my_day_widget_sign_in">Open Pomotask to sign in</string>
+    <string name="my_day_widget_loading">Checking My Day…</string>
+    <string name="my_day_widget_empty">No open items today</string>
+    <string name="my_day_widget_stale">Showing last sync</string>
+    <string name="my_day_widget_unavailable">Couldn’t sync My Day</string>
+    <string name="my_day_widget_more">%d more</string>
+    <string name="my_day_widget_updated">Updated %s</string>
+    <string name="my_day_widget_status_with_update">%1$s · %2$s</string>
+    <plurals name="my_day_widget_open">
+        <item quantity="one">%d open item</item>
+        <item quantity="other">%d open items</item>
+    </plurals>
+    <color name="my_day_widget_surface">#F7F8FC</color>
+    <color name="my_day_widget_row">#FFFFFF</color>
+    <color name="my_day_widget_text">#111827</color>
+    <color name="my_day_widget_secondary">#555C6D</color>
+    <color name="my_day_widget_accent">#55578F</color>
+</resources>
