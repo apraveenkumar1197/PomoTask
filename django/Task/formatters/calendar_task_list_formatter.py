@@ -43,7 +43,7 @@ class CalendarTaskListFormatter:
                     start_time = datetime.combine(task.due_date, time(hour=9, minute=0)).strftime("%Y-%m-%d %H:%M:%S")
                     end_time = datetime.combine(task.due_date, time(hour=10, minute=0)).strftime("%Y-%m-%d %H:%M:%S")
 
-            achieved = record_type == Task.RECORD_TYPE_POINT and str(task.status) == Status.Done
+            achieved = record_type in (Task.RECORD_TYPE_TASK, Task.RECORD_TYPE_POINT) and str(task.status) == Status.Done
             task_data = {
                 'event_id': task.id,
                 'title': task.title,

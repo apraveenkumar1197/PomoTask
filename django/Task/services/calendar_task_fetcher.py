@@ -19,8 +19,10 @@ class CalendarTaskFetcher:
         materialize_repeating_tasks(start, end)
         linked = materialize_tasks(start, end)
         tasks = (Task.objects
-                 .not_done()
-                 .exclude(record_type=Task.RECORD_TYPE_POINT)
+                 .exclude(status__in=[Status.Deleted, Status.Cancelled])
+                 .exclude(record_type__in=[
+                     Task.RECORD_TYPE_ACTIVITY, Task.RECORD_TYPE_POINT, *Task.HIDDEN_RECORD_TYPES,
+                 ])
                  .exclude(due_date=None))
 
         activities = (Task.objects
