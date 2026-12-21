@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Calendar, Lightbulb, Pencil, Plus, Star, Timer } from 'lucide-react-native';
+import { Calendar, Lightbulb, Pencil, Plus, Repeat, Star, Timer } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dimensions, FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import {
@@ -224,6 +224,12 @@ export default function TasksScreen() {
                                 <View style={styles.tagsWrapper}>
                                     {item.record_type === 'point_task' && (
                                         <View style={styles.tagChip}><Text style={styles.tagChipText}>From Points</Text></View>
+                                    )}
+                                    {item.repeat_label && (
+                                        <View style={[styles.tagChip, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                                            <Repeat size={12} color={BRAND.primary} />
+                                            <Text style={styles.tagChipText}>{item.repeat_label}</Text>
+                                        </View>
                                     )}
                                     {item.planned_date && (
                                         <View style={styles.tagChip}>

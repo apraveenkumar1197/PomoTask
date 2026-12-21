@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.test import SimpleTestCase
 
 from Task.management.commands import daily_plan_notification
+from Task.formatters.task_list_formatter import repeat_label
 from Task.services import task_list_fetcher
 from Task.services.task_repeat import occurrence_id, scheduled_on, validate_task_repeat
 
@@ -17,6 +18,20 @@ def series(repeat, start, **options):
 
 
 class TaskRepeatTests(SimpleTestCase):
+    def test_repeat_labels(self):
+        cases = [
+            ({'repeat': 'daily'}, 'Every day'),
+            ({'repeat': 'interval', 'interval': 3}, 'Every 3 days'),
+            ({'repeat': 'weekly', 'interval': 2}, 'Every 2 weeks'),
+            ({'repeat': 'monthly', 'interval': 1}, 'Every month'),
+            ({'repeat': 'weekdays', 'weekdays': [1, 4]}, 'Every Mon, Thu'),
+            ({'repeat': None}, None),
+            (None, None),
+        ]
+        for rule, expected in cases:
+            with self.subTest(rule=rule):
+                self.assertEqual(repeat_label(rule), expected)
+
     def test_every_two_weeks_starts_with_due_date_then_uses_selected_weekday(self):
         item = series('weekly', '2026-12-08', interval=2, weekday=4)
         self.assertTrue(scheduled_on(item, date(2026, 12, 8)))
