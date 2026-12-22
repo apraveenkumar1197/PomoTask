@@ -3,7 +3,7 @@ from django.db.models import Q
 
 from Points.models import PointItem, PointOccurrence
 from Points.schedule import (
-    DAY, current_occurrence, next_occurrence, occurrence_on, occurrences_between, parse_date, parse_time,
+    DAY, archived_on, current_occurrence, next_occurrence, occurrence_on, occurrences_between, parse_date, parse_time,
     rule_at, today, validate_repeat,
 )
 from Task.enums.status import Status
@@ -82,7 +82,7 @@ def achieved(record, task):
 
 
 def list_items(day):
-    items = list(PointItem.objects.all())
+    items = [item for item in PointItem.objects.all() if not archived_on(item)]
     occurrences = {item.id: occurrence_on(item, day) for item in items}
     records, tasks = load_states(o for o in occurrences.values() if o is not None)
     result = []
@@ -104,6 +104,18 @@ def list_items(day):
             'to_time': task.to_time if task is not None else rule['to_time'],
         })
     return sorted(result, key=lambda item: item['settings']['title'].casefold())
+
+
+def remove_item(item):
+    cutoff = today().isoformat()
+    revisions = [dict(rule) for rule in item.revisions]
+    revisions[-1]['archived_on'] = cutoff
+    item.revisions = revisions
+    item.save(update_fields=['revisions'])
+    ids = PointOccurrence.objects.filter(item_id=item.id, period_end__gte=cutoff).values_list('id', flat=True)
+    Task.objects.filter(id__in=list(ids), record_type=Task.RECORD_TYPE_POINT, status=Status.ToDo).update(
+        record_type=Task.RECORD_TYPE_HIDDEN_POINT,
+    )
 
 
 def occurrence_record(occurrence):
@@ -183,13 +195,18 @@ def sync_task(occurrence, record=None, task=None):
 def materialize_tasks(start, end, include_unplanned=False):
     day = today()
     occurrences = [
-        current_occurrence(item, occurrence, day)
+        (current_occurrence(item, occurrence, day), archived_on(item))
         for item in PointItem.objects.all()
         for occurrence in occurrences_between(item, start, end)
     ]
-    records, tasks = load_states(occurrences)
+    records, tasks = load_states(occurrence for occurrence, _ in occurrences)
     result = []
-    for occurrence in occurrences:
+    for occurrence, cutoff in occurrences:
+        if cutoff and occurrence.end.isoformat() >= cutoff:
+            task = tasks.get(occurrence.id)
+            if task is not None and task.record_type == Task.RECORD_TYPE_POINT and str(task.status) == Status.Done:
+                result.append(task)
+            continue
         if not occurrence.rule['show_task']:
             continue
         task = tasks.get(occurrence.id)

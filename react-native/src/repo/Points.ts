@@ -66,6 +66,10 @@ export default class Points {
         await Base.put(`points/items/${id}/check-in/${day}`, { achieved });
     }
 
+    static async remove(id: string) {
+        await Base.delete(`points/items/${id}`);
+    }
+
     static async summary(month?: string): Promise<PointMonth> {
         const res = await Base.get(month ? `points/summary?month=${encodeURIComponent(month)}` : 'points/summary');
         return res.data.data;

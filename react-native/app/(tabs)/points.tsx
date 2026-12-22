@@ -3,10 +3,10 @@ import { BRAND, NEUTRAL, RADIUS, SHADOWS, SURFACE } from '@/constants/theme';
 import Points, { PointItem, pointsError, repeatLabel } from '@/src/repo/Points';
 import dayjs from 'dayjs';
 import { useFocusEffect } from 'expo-router';
-import { CalendarClock, ChevronLeft, ChevronRight, ListChecks, Pencil, Plus, SlidersHorizontal } from 'lucide-react-native';
+import { CalendarClock, ChevronLeft, ChevronRight, ListChecks, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityIndicator, Button, Checkbox, IconButton, Snackbar, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, Checkbox, Dialog, IconButton, Portal, Snackbar, Text } from 'react-native-paper';
 
 const SECTIONS = [
     { key: 'all', label: 'All items', Icon: ListChecks },
@@ -26,6 +26,8 @@ export default function PointsScreen() {
     const [reload, setReload] = useState(0);
     const [updating, setUpdating] = useState<string[]>([]);
     const [editor, setEditor] = useState<{ item: PointItem | null } | null>(null);
+    const [removing, setRemoving] = useState<PointItem | null>(null);
+    const [removeBusy, setRemoveBusy] = useState(false);
     const date = selected ?? today;
     const visibleItems = section === 'all' ? items.filter(item => item.period_start !== null) : items;
 
@@ -59,6 +61,21 @@ export default function PointsScreen() {
             setNotice(pointsError(err, 'Could not update the checkmark.'));
         } finally {
             setUpdating(previous => previous.filter(id => id !== item.id));
+        }
+    };
+
+    const removeItem = async () => {
+        if (!removing || removeBusy) return;
+        setRemoveBusy(true);
+        try {
+            await Points.remove(removing.id);
+            setItems(previous => previous.filter(item => item.id !== removing.id));
+            setRemoving(null);
+            setNotice('Item removed. Previous results are kept.');
+        } catch (err) {
+            setNotice(pointsError(err, 'Could not remove this item.'));
+        } finally {
+            setRemoveBusy(false);
         }
     };
 
@@ -143,8 +160,12 @@ export default function PointsScreen() {
                                 )}
                             </View>
                             {section === 'manage' && (
-                                <IconButton icon={() => <Pencil size={17} color={BRAND.primary} />}
-                                    accessibilityLabel={`Edit ${rule.title}`} onPress={() => setEditor({ item })} />
+                                <View style={styles.detailRow}>
+                                    <IconButton icon={() => <Pencil size={17} color={BRAND.primary} />}
+                                        accessibilityLabel={`Edit ${rule.title}`} onPress={() => setEditor({ item })} />
+                                    <IconButton icon={() => <Trash2 size={17} color="#B42318" />}
+                                        accessibilityLabel={`Remove ${rule.title}`} onPress={() => setRemoving(item)} />
+                                </View>
                             )}
                         </View>
                     );
@@ -157,6 +178,18 @@ export default function PointsScreen() {
                     setNotice(effective && effective > today
                         ? `Changes start ${dayjs(effective).format('D MMM')}.` : 'Item saved.');
                 }} />}
+            <Portal>
+                <Dialog visible={!!removing} onDismiss={() => { if (!removeBusy) setRemoving(null); }}>
+                    <Dialog.Title>Remove item?</Dialog.Title>
+                    <Dialog.Content>
+                        <Text>Remove “{removing?.settings.title}” from Points? Previous results will be kept and open linked tasks will be hidden.</Text>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button disabled={removeBusy} onPress={() => setRemoving(null)}>Cancel</Button>
+                        <Button textColor="#B42318" loading={removeBusy} disabled={removeBusy} onPress={removeItem}>Remove</Button>
+                    </Dialog.Actions>
+                </Dialog>
+            </Portal>
             <Snackbar visible={!!notice} onDismiss={() => setNotice('')}>{notice}</Snackbar>
         </View>
     );

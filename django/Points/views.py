@@ -4,7 +4,7 @@ from django.views.decorators.http import require_http_methods
 
 from Points.models import PointItem
 from Points.schedule import parse_date, today
-from Points.service import list_items, monthly_summary, save_item, set_achieved
+from Points.service import list_items, monthly_summary, remove_item, save_item, set_achieved
 from Task.services.service_response import ServiceResponse
 from common.http_utils import api_response
 
@@ -35,10 +35,14 @@ def items(request):
         return response(error=str(error), status=400)
 
 
-@require_http_methods(['PUT'])
+@require_http_methods(['PUT', 'DELETE'])
 def update_item(request, item_id):
     try:
-        item = save_item(payload(request), PointItem.objects.get(id=item_id))
+        item = PointItem.objects.get(id=item_id)
+        if request.method == 'DELETE':
+            remove_item(item)
+            return response({'removed': True})
+        item = save_item(payload(request), item)
         return response({'id': item.id, 'effective': item.revisions[-1]['effective']})
     except PointItem.DoesNotExist:
         return response(error='Point item not found.', status=404)

@@ -73,7 +73,14 @@ def dates(start, end):
         start += DAY
 
 
+def archived_on(item):
+    return item.revisions[-1].get('archived_on') if item.revisions else None
+
+
 def rule_at(item, day):
+    cutoff = archived_on(item)
+    if cutoff and day.isoformat() >= cutoff:
+        return None
     return next((rule for rule in reversed(item.revisions) if rule['effective'] <= day.isoformat()), None)
 
 
@@ -114,11 +121,16 @@ def next_scheduled_day(rule, day):
 
 
 def next_occurrence(item, day):
+    cutoff = archived_on(item)
+    if cutoff and day.isoformat() >= cutoff:
+        return None
     for index, rule in enumerate(item.revisions):
         start = max(day, parse_date(rule['start_date']), parse_date(rule['effective']))
         end = LAST_SCHEDULE_DATE
         if index + 1 < len(item.revisions):
             end = parse_date(item.revisions[index + 1]['effective']) - DAY
+        if cutoff:
+            end = min(end, parse_date(cutoff) - DAY)
         if start <= end:
             candidate = next_scheduled_day(rule, start)
             if candidate is not None and candidate <= end:

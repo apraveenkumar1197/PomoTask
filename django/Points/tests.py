@@ -18,6 +18,13 @@ def point(repeat, **fields):
 
 
 class RecurrenceTests(SimpleTestCase):
+    def test_removed_item_keeps_history_without_future_occurrences(self):
+        item = point('daily', archived_on='2026-01-10')
+        self.assertIsNotNone(occurrence_on(item, date(2026, 1, 9)))
+        self.assertIsNone(occurrence_on(item, date(2026, 1, 10)))
+        self.assertIsNone(next_occurrence(item, date(2026, 1, 10)))
+        self.assertEqual(len(list(occurrences_between(item, date(2026, 1, 8), date(2026, 1, 12)))), 2)
+
     def test_planned_weekday_does_not_split_the_weekly_checkmark(self):
         item = point('weekly', weekday=3)
         sunday = date(2026, 12, 27)
