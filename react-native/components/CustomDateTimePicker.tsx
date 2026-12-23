@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Calendar } from 'react-native-calendars';
 import { Button, Modal, Portal, Surface, Text } from 'react-native-paper';
@@ -15,6 +15,8 @@ interface CustomDateTimePickerProps {
 const TEAMS_PURPLE = '#6264A7';
 
 export default function CustomDateTimePicker({ value, mode, display = 'default', onChange, onClose }: CustomDateTimePickerProps) {
+    const [draft, setDraft] = useState(() => new Date(value));
+
     if (Platform.OS !== 'web') {
         return (
             <DateTimePicker
@@ -28,29 +30,33 @@ export default function CustomDateTimePicker({ value, mode, display = 'default',
 
     // Web implementation
     const handleDayPress = (day: any) => {
-        const newDate = new Date(value);
+        const newDate = new Date(draft);
         newDate.setFullYear(day.year, day.month - 1, day.day);
-        onChange({ type: 'set' }, newDate);
-        onClose(); // Auto-close on any date selection as requested
+        if (mode === 'date') {
+            onChange({ type: 'set' }, newDate);
+            onClose();
+        } else {
+            setDraft(newDate);
+        }
     };
 
     const handleTimeChange = (e: any) => {
         const val = e.target.value;
         if (!val) return;
         const [h, min] = val.split(':').map(Number);
-        const newDate = new Date(value);
-        newDate.setHours(h, min);
-        onChange({ type: 'set' }, newDate);
+        const newDate = new Date(draft);
+        newDate.setHours(h, min, 0, 0);
+        setDraft(newDate);
     };
 
     const formattedTime = () => {
-        return value.toTimeString().split(' ')[0].substring(0, 5);
+        return draft.toTimeString().split(' ')[0].substring(0, 5);
     };
 
     const formattedDate = () => {
-        const y = value.getFullYear();
-        const m = String(value.getMonth() + 1).padStart(2, '0');
-        const d = String(value.getDate()).padStart(2, '0');
+        const y = draft.getFullYear();
+        const m = String(draft.getMonth() + 1).padStart(2, '0');
+        const d = String(draft.getDate()).padStart(2, '0');
         return `${y}-${m}-${d}`;
     };
 
@@ -91,13 +97,19 @@ export default function CustomDateTimePicker({ value, mode, display = 'default',
                                 type="time"
                                 value={formattedTime()}
                                 onChange={handleTimeChange}
+                                onKeyDown={event => {
+                                    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') event.stopPropagation();
+                                }}
                                 style={styles.htmlInput}
                             />
                         </View>
                     )}
 
                     <View style={styles.actions}>
-                        <Button mode="contained" onPress={onClose} style={{ backgroundColor: TEAMS_PURPLE }}>
+                        <Button mode="contained" onPress={() => {
+                            if (mode !== 'date') onChange({ type: 'set' }, draft);
+                            onClose();
+                        }} style={{ backgroundColor: TEAMS_PURPLE }}>
                             Done
                         </Button>
                     </View>
