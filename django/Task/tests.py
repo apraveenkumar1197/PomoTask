@@ -115,9 +115,14 @@ class DailyPlanNotificationTests(SimpleTestCase):
             SimpleNamespace(title='Late', from_time=time(9)),
         ]
         message = self.send_plan(tasks, hour=6, minute=30)
-        self.assertEqual([line.strip() for line in message.splitlines()[1:]], [
-            'Early    07:00', 'Late     09:00', 'Untimed',
+        self.assertEqual(message.splitlines()[1:], [
+            '07:00 · Early', '09:00 · Late', '', 'No time set', '• Untimed',
         ])
+
+    def test_long_titles_are_not_truncated(self):
+        title = 'Call electrician about wiring work in the kitchen'
+        tasks = [SimpleNamespace(title=title, from_time=time(8, 30))]
+        self.assertEqual(daily_plan_notification.Command._format_plan(tasks), f'08:30 · {title}')
 
     def test_plan_with_only_untimed_tasks_sends_at_eight(self):
         message = self.send_plan([SimpleNamespace(title='Untimed', from_time=None)], hour=8)

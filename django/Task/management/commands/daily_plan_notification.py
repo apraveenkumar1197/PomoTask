@@ -12,11 +12,10 @@ from Task.services.task_repeat import materialize_repeating_tasks
 
 DEFAULT_SEND_TIME = time(8, 0)
 LEAD_TIME = timedelta(minutes=30)
-MAX_TITLE_WIDTH = 30
 
 
 class Command(BaseCommand):
-    help = ("Sends today's unfinished tasks to Telegram as a table, at 08:00 or "
+    help = ("Sends today's unfinished tasks to Telegram, at 08:00 or "
             "30 minutes before the earliest planned start, whichever is earlier")
 
     def add_arguments(self, parser):
@@ -69,7 +68,7 @@ class Command(BaseCommand):
         if not send_now and now != send_at:
             return
 
-        if not telegram.send(f"Plan for {now.strftime('%a, %d %b')}", self._table(tasks), monospace=True):
+        if not telegram.send(f"Plan for {now.strftime('%a, %d %b')}", self._format_plan(tasks)):
             raise CommandError('Telegram rejected the daily plan or the request failed.')
         self.stdout.write(f'Sent daily plan with {len(tasks)} task(s)')
 
@@ -83,12 +82,17 @@ class Command(BaseCommand):
         return max(min(default, before_first), midnight).replace(second=0, microsecond=0)
 
     @staticmethod
-    def _table(tasks):
-        def title(task):
-            t = ' '.join(task.title.strip().splitlines())
-            return t if len(t) <= MAX_TITLE_WIDTH else t[:MAX_TITLE_WIDTH - 1] + '…'
-
-        width = max(len('Task'), *(len(title(t)) for t in tasks))
-        lines = [f"{'Task'.ljust(width)}  Start"]
-        lines += [f"{title(t).ljust(width)}  {t.from_time.strftime('%H:%M') if t.from_time else ''}" for t in tasks]
+    def _format_plan(tasks):
+        timed, untimed = [], []
+        for task in tasks:
+            title = ' '.join(task.title.split())
+            if task.from_time:
+                timed.append(f"{task.from_time:%H:%M} · {title}")
+            else:
+                untimed.append(f"• {title}")
+        lines = timed
+        if untimed:
+            if lines:
+                lines.append('')
+            lines.extend(['No time set', *untimed])
         return '\n'.join(lines)

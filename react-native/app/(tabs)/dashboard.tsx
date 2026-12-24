@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PieChart } from 'react-native-chart-kit';
 import {
     ActivityIndicator,
@@ -17,9 +17,6 @@ import DateUtil from '@/src/functionalities/DateUtil';
 import General from '@/src/repo/General';
 import Goal from '@/src/repo/Goal';
 import dayjs from 'dayjs';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const IS_WEB = SCREEN_WIDTH > 768;
 
 const SOFT_PINK = '#f06292';
 
@@ -52,6 +49,8 @@ const pbStyles = StyleSheet.create({
 });
 
 export default function DashboardScreen() {
+    const { width } = useWindowDimensions();
+    const wide = width >= 840;
     const [details, setDetails] = useState<any>(null);
     const [goals, setGoals] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -83,18 +82,27 @@ export default function DashboardScreen() {
             <Card.Title title={title} titleStyle={styles.cardTitle} />
             <Card.Content style={styles.chartContent}>
                 <PieChart
-                    data={data}
-                    width={IS_WEB ? 350 : SCREEN_WIDTH - 60}
-                    height={180}
+                    data={data.some(item => item.count > 0) ? data : [{ count: 1, color: NEUTRAL[200] }]}
+                    width={160}
+                    height={160}
                     chartConfig={{
                         color: (opacity = 1) => `rgba(98, 100, 167, ${opacity})`,
                     }}
                     accessor={"count"}
                     backgroundColor={"transparent"}
-                    paddingLeft={"15"}
-                    center={[10, 0]}
+                    paddingLeft="0"
+                    center={[40, 0]}
+                    hasLegend={false}
                     absolute
                 />
+                <View style={styles.legend}>
+                    {data.map(item => (
+                        <View key={item.name} style={styles.legendRow}>
+                            <View style={[styles.legendDot, { backgroundColor: item.color }]} />
+                            <Text style={styles.legendText}>{item.count} {item.name}</Text>
+                        </View>
+                    ))}
+                </View>
             </Card.Content>
         </Card>
     );
@@ -118,15 +126,15 @@ export default function DashboardScreen() {
     ];
 
     return (
-        <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+        <ScrollView style={styles.container} contentContainerStyle={[styles.scrollContent, wide && styles.wideContent]}>
             <View style={styles.innerContainer}>
                 <ThemedText type="title" style={styles.pageTitle}>Analytics</ThemedText>
 
-                <View style={IS_WEB ? styles.chartsRow : styles.chartsColumn}>
-                    <View style={IS_WEB ? { flex: 1 } : null}>
+                <View style={wide ? styles.chartsRow : styles.chartsColumn}>
+                    <View style={wide ? styles.chartColumn : undefined}>
                         {renderChart("Planned vs Unplanned", plannedVsUnplannedData)}
                     </View>
-                    <View style={IS_WEB ? { flex: 1, marginLeft: 16 } : null}>
+                    <View style={wide ? styles.chartColumn : undefined}>
                         {renderChart("Today's Progress", todoVsDoneData)}
                     </View>
                 </View>
@@ -167,26 +175,29 @@ const styles = StyleSheet.create({
         backgroundColor: SURFACE.page,
     },
     scrollContent: {
-        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingTop: 16,
         paddingBottom: 40,
+    },
+    wideContent: {
+        paddingHorizontal: 24,
+        paddingTop: 24,
     },
     innerContainer: {
         width: '100%',
-        maxWidth: 800,
-        paddingHorizontal: 16,
     },
     pageTitle: {
-        marginBottom: 24,
-        marginTop: 32,
-        fontSize: 32,
+        marginBottom: 16,
+        fontSize: 28,
         fontWeight: '800',
         color: NEUTRAL[900],
         letterSpacing: -0.5,
     },
     chartsRow: {
         flexDirection: 'row',
-        marginBottom: 20,
+        gap: 16,
     },
+    chartColumn: { flex: 1, minWidth: 0 },
     chartsColumn: {
         flexDirection: 'column',
     },
@@ -206,15 +217,24 @@ const styles = StyleSheet.create({
         letterSpacing: -0.1,
     },
     chartContent: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingTop: 10,
+        gap: 16,
+        paddingVertical: 12,
     },
+    legend: { gap: 10 },
+    legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    legendDot: { width: 12, height: 12, borderRadius: 6 },
+    legendText: { color: NEUTRAL[700], fontSize: 13 },
     goalItem: {
         paddingVertical: 12,
     },
     goalHeader: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
         justifyContent: 'space-between',
         marginBottom: 10,
     },

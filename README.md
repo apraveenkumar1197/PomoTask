@@ -219,6 +219,8 @@ For a release build with the Android SDK and Gradle configured, run `.\gradlew.b
 
 The Django container starts cron automatically. It checks task reminders and the daily plan every minute using the notification commands in `django/crontab_reminders`. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and `NOTIFICATION_TIMEZONE` in the root `.env` to enable Telegram delivery and select the local timezone.
 
+The Telegram daily plan lists each timed task as `HH:mm · Task title` and groups tasks without a start time under **No time set**. Titles wrap naturally on mobile. Use `python manage.py daily_plan_notification --dry-run` from the Django directory to check the scheduled send time without sending a message.
+
 The backup job runs daily at 02:00 container time from `django/crontab_backup`. Configure `DROPBOX_REFRESH_TOKEN`, `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET` in the root `.env` for Dropbox uploads. A short-lived `DROPBOX_ACCESS_TOKEN` is also supported. Backups are organized under `/DB Backups/Pomotask/YYYY-MM/`. If Dropbox is unconfigured, the job skips the backup. Logs are in `/var/log/pomotask_reminders.log`, `/var/log/pomotask_daily_plan.log` and `/var/log/pomotask_backup.log` inside the Django container.
 
 ---
