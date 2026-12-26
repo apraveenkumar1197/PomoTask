@@ -41,6 +41,7 @@ export default function TasksScreen() {
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
     const [addTaskTitle, setAddTaskTitle] = useState('');
     const [updatingTasks, setUpdatingTasks] = useState<string[]>([]);
+    const fetchRequestId = useRef(0);
 
     useEffect(() => {
         if (Platform.OS !== 'android' || myDayWidget !== '1') return;
@@ -68,6 +69,9 @@ export default function TasksScreen() {
             }
         } else {
             initialViewPending.current = false;
+            fetchRequestId.current += 1;
+            setTasks([]);
+            setLoading(true);
             setSelectedTag(tagName);
         }
     };
@@ -82,9 +86,11 @@ export default function TasksScreen() {
     };
 
     const fetchTasks = async () => {
+        const requestId = ++fetchRequestId.current;
         setLoading(true);
         try {
             const res = await Task.list(activeFilter, selectedTag ? [selectedTag] : [], searchQuery);
+            if (requestId !== fetchRequestId.current) return;
             if (initialViewPending.current) {
                 initialViewPending.current = false;
                 if (res.data.data.tasks.length === 0) {
@@ -97,10 +103,12 @@ export default function TasksScreen() {
                 setHomePageTags(res.data.data.home_page_tags);
             }
         } catch (err) {
-            console.error("Failed to fetch tasks", err);
+            if (requestId === fetchRequestId.current) console.error("Failed to fetch tasks", err);
         } finally {
-            setLoading(false);
-            setRefreshing(false);
+            if (requestId === fetchRequestId.current) {
+                setLoading(false);
+                setRefreshing(false);
+            }
         }
     };
 
@@ -323,6 +331,9 @@ export default function TasksScreen() {
                     activeFilter={activeFilter}
                     onFilterChange={(filter) => {
                         initialViewPending.current = false;
+                        fetchRequestId.current += 1;
+                        setTasks([]);
+                        setLoading(true);
                         setActiveFilter(filter);
                         setSelectedTag(null);
                     }}
@@ -361,7 +372,11 @@ export default function TasksScreen() {
                     </View>
 
                     {activeFilter === 'task-history' ? (
-                        <FlatList
+                        loading && !refreshing ? (
+                            <View style={[styles.taskFlatList, styles.historyLoading]}>
+                                <ActivityIndicator size="large" color={BRAND.primary} />
+                            </View>
+                        ) : <FlatList
                             data={tasks}
                             renderItem={renderTaskItem}
                             keyExtractor={(item) => item.id.toString()}
@@ -399,7 +414,7 @@ export default function TasksScreen() {
                         />
                     )}
 
-                    {loading && !refreshing && (
+                    {loading && !refreshing && activeFilter !== 'task-history' && (
                         <ActivityIndicator animating={true} color={BRAND.primary} style={styles.loader} />
                     )}
 
@@ -626,6 +641,10 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: '50%',
         alignSelf: 'center',
+    },
+    historyLoading: {
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     emptyState: {
         alignItems: 'center',
