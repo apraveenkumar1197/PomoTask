@@ -78,7 +78,12 @@ class TaskListFetcher:
             tasks = list(tasks.filter(regular_tasks | Q(due_date__gte=day)))
         else:
             tasks = list(tasks)
-        view_key = None if self.filter == 'task-history' else (self.filter or 'default')
+        if self.filter == 'task-history':
+            view_key = None
+        elif self.filter == 'my_day':
+            view_key = f'my_day:{day.isoformat()}'
+        else:
+            view_key = self.filter or 'default'
         if view_key:
             tasks.sort(key=lambda t: (t.view_order or {}).get(view_key, float('inf')))
 

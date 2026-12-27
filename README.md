@@ -34,6 +34,7 @@ A full-stack productivity app combining **Pomodoro time tracking**, **task manag
 - Create standalone repeating tasks with daily, selected weekday, every N days, weekly or monthly schedules. Weekly and monthly planned days are optional. Set a due date when creating a repeating task.
 - Repeating tasks are generated as needed. The task list shows the next occurrence when there is no open occurrence in the series.
 - Repeating task cards show a repeat chip with their frequency, such as **Every 2 weeks**.
+- My Day drag-and-drop order is saved per calendar day. Other task views keep their own saved order.
 
 ### Points
 - Track habits by marking scheduled daily or periodic items as achieved.
