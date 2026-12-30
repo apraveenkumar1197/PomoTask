@@ -62,6 +62,14 @@ class Task(models.Model):
     RECORD_TYPE_HIDDEN_REPEAT = 'repeat_hidden'
     HIDDEN_RECORD_TYPES = (RECORD_TYPE_HIDDEN_POINT, RECORD_TYPE_HIDDEN_REPEAT)
     POINT_RECORD_TYPES = (RECORD_TYPE_POINT, RECORD_TYPE_HIDDEN_POINT)
+    SCHEDULE_ON_TIME = 'on_time'
+    SCHEDULE_POSTPONED = 'postponed'
+    SCHEDULE_PREPONED = 'preponed'
+    SCHEDULE_CHANGE_CHOICES = (
+        (SCHEDULE_ON_TIME, 'On Time'),
+        (SCHEDULE_POSTPONED, 'Postponed'),
+        (SCHEDULE_PREPONED, 'Preponed'),
+    )
 
     objects = TaskQuerySet.as_manager()
 
@@ -72,6 +80,12 @@ class Task(models.Model):
     my_day_date = models.DateField(null=True)
     reminder_date_time = models.DateTimeField(null=True)
     due_date = models.DateField(null=True)
+    initial_due_date = models.DateField(null=True, blank=True)
+    schedule_change_status = models.CharField(
+        max_length=20,
+        choices=SCHEDULE_CHANGE_CHOICES,
+        default=SCHEDULE_ON_TIME,
+    )
     repeat_series_id = models.CharField(max_length=24, null=True, blank=True)
     repeat_date = models.CharField(max_length=10, null=True, blank=True)
     from_time = models.TimeField(null=True)
