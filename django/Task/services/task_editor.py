@@ -29,6 +29,7 @@ class TaskEditor:
             'is_important_flag': task.important_flag,
             'is_my_day': task.is_my_day,
             'planned_date': task.due_date,
+            'schedule_change_status': task.schedule_change_status,
             'repeat': repeat_settings(task),
             'from_time': task.from_time,
             'to_time': task.to_time,
@@ -43,6 +44,10 @@ class TaskEditor:
         }
         return ServiceResponse('Tasks fetched for edit').data({
             'statuses': [{'value': choice[0], 'label': choice[1]} for choice in Status.choices],
+            'schedule_change_statuses': [
+                {'value': choice[0], 'label': choice[1]}
+                for choice in Task.SCHEDULE_CHANGE_CHOICES
+            ],
             'goals': TaskGoalDisplayer().fetch().data(),
             'task': task_data
         })

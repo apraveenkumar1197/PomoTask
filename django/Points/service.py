@@ -169,6 +169,7 @@ def sync_task(occurrence, record=None, task=None):
         task, created = create_or_read(Task.objects, occurrence.id, {
             **task_values(defaults), 'title': rule['title'], 'record_type': Task.RECORD_TYPE_POINT,
             'status': Status.Done if record.achieved else Status.ToDo,
+            'initial_due_date': planned, 'schedule_change_status': Task.SCHEDULE_ON_TIME,
         })
         if created:
             PointOccurrence.objects.filter(id=record.id).update(task_defaults=defaults)
@@ -185,6 +186,13 @@ def sync_task(occurrence, record=None, task=None):
         if 'due_date' in record.task_defaults and defaults['due_date'] == record.task_defaults['due_date']:
             updates.pop('due_date')
     if updates:
+        if 'due_date' in updates and updates['due_date'] != task.due_date:
+            if task.due_date is not None and updates['due_date'] is not None:
+                updates['schedule_change_status'] = (
+                    Task.SCHEDULE_POSTPONED if updates['due_date'] > task.due_date else Task.SCHEDULE_PREPONED
+                )
+            elif task.initial_due_date is None:
+                updates['initial_due_date'] = updates['due_date']
         Task.objects.filter(id=task.id).update(**updates)
         task.refresh_from_db()
     if defaults != record.task_defaults:

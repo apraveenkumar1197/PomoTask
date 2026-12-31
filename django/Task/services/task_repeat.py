@@ -107,6 +107,7 @@ def create_occurrence(series, day, identifier):
         Task.objects.create(
             id=identifier, due_date=day, **series.task_defaults,
             repeat_series_id=series.id, repeat_date=day.isoformat(),
+            initial_due_date=day, schedule_change_status=Task.SCHEDULE_ON_TIME,
         )
     except DatabaseError:
         if Task.objects.filter(id=identifier).first() is None:

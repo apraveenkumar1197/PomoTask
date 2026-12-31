@@ -31,6 +31,8 @@ class TaskUpdateFormatter:
             td['important_flag'] = self.task_data['important_flag']
         if 'due_date' in self.task_data:
             td['due_date'] = self.task_data['due_date']
+        if 'schedule_change_status' in self.task_data:
+            td['schedule_change_status'] = self.task_data['schedule_change_status']
         if 'from_time' in self.task_data:
             td['from_time'] = self.task_data['from_time']
         if 'to_time' in self.task_data:
