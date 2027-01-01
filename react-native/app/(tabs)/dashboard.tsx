@@ -19,6 +19,7 @@ import Goal from '@/src/repo/Goal';
 import dayjs from 'dayjs';
 
 const SOFT_PINK = '#f06292';
+const TEAL = '#16a6a1';
 
 function AnimatedProgressBar({ progress, color, delay = 0 }: { progress: number; color: string; delay?: number }) {
     const width = useSharedValue(0);
@@ -125,6 +126,12 @@ export default function DashboardScreen() {
         { name: "Done", count: details?.daily_metrics?.done || 0, color: "#107C10", legendFontColor: NEUTRAL[500], legendFontSize: 12 },
     ];
 
+    const scheduleChangeData = [
+        { name: "On Time", count: details?.schedule_changes?.on_time_count || 0, color: BRAND.primary, legendFontColor: NEUTRAL[500], legendFontSize: 12 },
+        { name: "Postponed", count: details?.schedule_changes?.postponed_count || 0, color: SOFT_PINK, legendFontColor: NEUTRAL[500], legendFontSize: 12 },
+        { name: "Preponed", count: details?.schedule_changes?.preponed_count || 0, color: TEAL, legendFontColor: NEUTRAL[500], legendFontSize: 12 },
+    ];
+
     return (
         <ScrollView style={styles.container} contentContainerStyle={[styles.scrollContent, wide && styles.wideContent]}>
             <View style={styles.innerContainer}>
@@ -136,6 +143,9 @@ export default function DashboardScreen() {
                     </View>
                     <View style={wide ? styles.chartColumn : undefined}>
                         {renderChart("Today's Progress", todoVsDoneData)}
+                    </View>
+                    <View style={wide ? styles.chartColumn : undefined}>
+                        {renderChart("Task Schedule Status", scheduleChangeData)}
                     </View>
                 </View>
 

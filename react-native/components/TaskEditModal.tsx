@@ -13,6 +13,12 @@ import CustomDateTimePicker from './CustomDateTimePicker';
 import RepeatFields from './RepeatFields';
 import { RepeatDraft, repeatDraft, repeatPayload } from '@/utils/repeat';
 
+const scheduleStatusLabels: Record<string, string> = {
+    on_time: 'On Time',
+    postponed: 'Postponed',
+    preponed: 'Preponed',
+};
+
 interface TaskEditModalProps {
     visible: boolean;
     taskId: string | null;
@@ -25,6 +31,10 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
     const [important, setImportant] = useState(false);
     const [myDay, setMyDay] = useState(false);
     const [dueDate, setDueDate] = useState<Date | null>(null);
+    const [originalDueDate, setOriginalDueDate] = useState<string | null>(null);
+    const [scheduleChangeStatus, setScheduleChangeStatus] = useState('on_time');
+    const [scheduleStatusMenuVisible, setScheduleStatusMenuVisible] = useState(false);
+    const [scheduleStatusTouched, setScheduleStatusTouched] = useState(false);
     const [repeat, setRepeat] = useState(repeatDraft);
     const [canRepeat, setCanRepeat] = useState(false);
     const [repeatChanged, setRepeatChanged] = useState(false);
@@ -90,6 +100,9 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
             setImportant(task.is_important_flag);
             setMyDay(task.add_to_my_day === '1');
             setDueDate(task.planned_date && task.planned_date !== "null" ? new Date(`${task.planned_date}T00:00:00`) : null);
+            setOriginalDueDate(task.planned_date && task.planned_date !== "null" ? dayjs(task.planned_date).format('YYYY-MM-DD') : null);
+            setScheduleChangeStatus(task.schedule_change_status || 'on_time');
+            setScheduleStatusTouched(false);
             setFromTime(task.from_time ? new Date(`1970-01-01T${task.from_time}`) : null);
             setToTime(task.to_time ? new Date(`1970-01-01T${task.to_time}`) : null);
             setReminder(task.reminder_date_time ? new Date(task.reminder_date_time) : null);
@@ -128,6 +141,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
         try {
             const schedule = canRepeat && repeatChanged ? repeatPayload(repeat) : undefined;
             if (schedule && !dueDate) throw new Error('Set a due date for the repeating task.');
+            const nextDueDate = dueDate ? dayjs(dueDate).format('YYYY-MM-DD') : null;
+            const dueDateChanged = nextDueDate !== originalDueDate;
             await Task.update(
                 taskId,
                 title,
@@ -142,7 +157,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                 tags,
                 goal,
                 statusReason,
-                schedule
+                schedule,
+                dueDateChanged || scheduleStatusTouched ? scheduleChangeStatus : undefined
             );
 
             if (reminder) {
@@ -300,10 +316,56 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                                             display="default"
                                             onChange={(event, date) => {
                                                 setShowDatePicker(false);
-                                                if (date) setDueDate(date);
+                                                if (date) {
+                                                    setDueDate(date);
+                                                    const nextDate = dayjs(date).format('YYYY-MM-DD');
+                                                    if (originalDueDate && nextDate !== originalDueDate) {
+                                                        setScheduleChangeStatus(nextDate > originalDueDate ? 'postponed' : 'preponed');
+                                                        setScheduleStatusTouched(false);
+                                                    } else {
+                                                        setScheduleChangeStatus('on_time');
+                                                        setScheduleStatusTouched(false);
+                                                    }
+                                                }
                                             }}
                                             onClose={() => setShowDatePicker(false)}
                                         />
+                                    )}
+
+                                    {dueDate && dayjs(dueDate).format('YYYY-MM-DD') !== originalDueDate && (
+                                        <View style={styles.scheduleStatusSection}>
+                                            <Text style={styles.label}>Schedule change</Text>
+                                            <Menu
+                                                visible={scheduleStatusMenuVisible}
+                                                onDismiss={() => setScheduleStatusMenuVisible(false)}
+                                                anchor={
+                                                    <Button
+                                                        mode="outlined"
+                                                        onPress={() => setScheduleStatusMenuVisible(true)}
+                                                        style={styles.dateBtn}
+                                                        textColor={NEUTRAL[900]}
+                                                    >
+                                                        {scheduleStatusLabels[scheduleChangeStatus] || 'On Time'}
+                                                    </Button>
+                                                }
+                                            >
+                                                {[
+                                                    { value: 'on_time', label: 'On Time' },
+                                                    { value: 'postponed', label: 'Postponed' },
+                                                    { value: 'preponed', label: 'Preponed' },
+                                                ].map(option => (
+                                                    <Menu.Item
+                                                        key={option.value}
+                                                        title={option.label}
+                                                        onPress={() => {
+                                                            setScheduleChangeStatus(option.value);
+                                                            setScheduleStatusTouched(true);
+                                                            setScheduleStatusMenuVisible(false);
+                                                        }}
+                                                    />
+                                                ))}
+                                            </Menu>
+                                        </View>
                                     )}
 
                                     <Button
@@ -500,6 +562,9 @@ const styles = StyleSheet.create({
     dateBtn: {
         borderColor: '#E0E0F0',
         borderRadius: RADIUS.md,
+    },
+    scheduleStatusSection: {
+        marginTop: 4,
     },
     goalSection: {
         marginBottom: 20,
