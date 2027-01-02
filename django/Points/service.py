@@ -1,5 +1,6 @@
 from django.db import DatabaseError
 from django.db.models import Q
+from copy import copy
 
 from Points.models import PointItem, PointOccurrence
 from Points.schedule import (
@@ -8,6 +9,7 @@ from Points.schedule import (
 )
 from Task.enums.status import Status
 from Task.models import Task
+from Task.services.task_history_writer import TASK_AUDITED_FIELDS, record_task_event, task_changes
 
 
 def validate_item(data, day):
@@ -113,9 +115,11 @@ def remove_item(item):
     item.revisions = revisions
     item.save(update_fields=['revisions'])
     ids = PointOccurrence.objects.filter(item_id=item.id, period_end__gte=cutoff).values_list('id', flat=True)
-    Task.objects.filter(id__in=list(ids), record_type=Task.RECORD_TYPE_POINT, status=Status.ToDo).update(
-        record_type=Task.RECORD_TYPE_HIDDEN_POINT,
-    )
+    for task in Task.objects.filter(id__in=list(ids), record_type=Task.RECORD_TYPE_POINT, status=Status.ToDo):
+        Task.objects.filter(id=task.id).update(record_type=Task.RECORD_TYPE_HIDDEN_POINT)
+        record_task_event(task, 'hidden', [
+            {'field': 'record_type', 'from': Task.RECORD_TYPE_POINT, 'to': Task.RECORD_TYPE_HIDDEN_POINT}
+        ], source='points_system')
 
 
 def occurrence_record(occurrence):
@@ -158,6 +162,9 @@ def sync_task(occurrence, record=None, task=None):
     if not rule['show_task']:
         if task is not None and task.record_type == Task.RECORD_TYPE_POINT:
             Task.objects.filter(id=task.id).update(record_type=Task.RECORD_TYPE_HIDDEN_POINT)
+            record_task_event(task, 'hidden', [
+                {'field': 'record_type', 'from': Task.RECORD_TYPE_POINT, 'to': Task.RECORD_TYPE_HIDDEN_POINT}
+            ], source='points_system')
         return None
     planned = occurrence.planned_date
     defaults = {
@@ -172,6 +179,10 @@ def sync_task(occurrence, record=None, task=None):
             'initial_due_date': planned, 'schedule_change_status': Task.SCHEDULE_ON_TIME,
         })
         if created:
+            record_task_event(task, 'created', [
+                {'field': 'title', 'from': None, 'to': task.title},
+                {'field': 'due_date', 'from': None, 'to': task.due_date},
+            ], source='points_system')
             PointOccurrence.objects.filter(id=record.id).update(task_defaults=defaults)
             return task
     updates = {}
@@ -186,6 +197,7 @@ def sync_task(occurrence, record=None, task=None):
         if 'due_date' in record.task_defaults and defaults['due_date'] == record.task_defaults['due_date']:
             updates.pop('due_date')
     if updates:
+        before = copy(task)
         if 'due_date' in updates and updates['due_date'] != task.due_date:
             if task.due_date is not None and updates['due_date'] is not None:
                 updates['schedule_change_status'] = (
@@ -195,6 +207,7 @@ def sync_task(occurrence, record=None, task=None):
                 updates['initial_due_date'] = updates['due_date']
         Task.objects.filter(id=task.id).update(**updates)
         task.refresh_from_db()
+        record_task_event(task, 'updated', task_changes(before, task, TASK_AUDITED_FIELDS), source='points_system')
     if defaults != record.task_defaults:
         PointOccurrence.objects.filter(id=record.id).update(task_defaults=defaults)
     return task

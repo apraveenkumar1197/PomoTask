@@ -110,7 +110,8 @@ export default class Task {
         taskGoal = null,
         taskStatusReason = null,
         repeat,
-        scheduleChangeStatus
+        scheduleChangeStatus,
+        updateAllOccurrences
     ) {
         let taskData = Task.formatTaskData(taskId,
             taskTitle,
@@ -126,7 +127,8 @@ export default class Task {
             taskGoal,
             taskStatusReason,
             repeat,
-            scheduleChangeStatus);
+            scheduleChangeStatus,
+            updateAllOccurrences);
 
         return Base.patch(`task/${taskId}`, {
             task: taskData
@@ -163,7 +165,8 @@ export default class Task {
         taskGoal = null,
         taskStatusReason = null,
         repeat,
-        scheduleChangeStatus) {
+        scheduleChangeStatus,
+        updateAllOccurrences) {
         var taskData = {};
 
         if (taskTitle != null) taskData['title'] = taskTitle;
@@ -179,6 +182,7 @@ export default class Task {
         if (taskTags != null) taskData['tags'] = taskTags;
         if (repeat !== undefined) taskData['repeat'] = repeat;
         if (scheduleChangeStatus != null) taskData['schedule_change_status'] = scheduleChangeStatus;
+        if (updateAllOccurrences != null) taskData['update_all_occurrences'] = updateAllOccurrences;
         if (taskGoal != null) {
             if (taskGoal.id !== undefined)
                 taskData['goal'] = taskGoal.id;

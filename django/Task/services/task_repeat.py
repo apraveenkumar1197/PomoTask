@@ -1,10 +1,13 @@
 from hashlib import sha256
+from copy import copy
 
 from django.db import DatabaseError
 
 from Points.schedule import DAY, dates, occurrence_on, parse_date, rule_at, today, validate_repeat
 from Task.enums.status import Status
 from Task.models import Task, TaskRepeatSeries
+from Task.services.task_history_writer import record_task_event
+from Task.services.task_history_writer import task_changes
 
 
 def validate_task_repeat(data, due_date):
@@ -90,6 +93,10 @@ def hide_unscheduled_tasks(series, start, end=None):
     for occurrence in upcoming:
         if occurrence.record_type == Task.RECORD_TYPE_TASK and not scheduled_on(series, parse_date(occurrence.repeat_date)):
             upcoming.filter(id=occurrence.id).update(record_type=Task.RECORD_TYPE_HIDDEN_REPEAT)
+            occurrence.record_type = Task.RECORD_TYPE_HIDDEN_REPEAT
+            record_task_event(occurrence, 'hidden', [
+                {'field': 'record_type', 'from': Task.RECORD_TYPE_TASK, 'to': Task.RECORD_TYPE_HIDDEN_REPEAT}
+            ], source='repeat_system')
 
 
 def repeat_settings(task):
@@ -102,13 +109,68 @@ def repeat_settings(task):
     return {key: rule[key] for key in ('repeat', 'weekday', 'weekdays', 'month_day', 'interval')}
 
 
+def update_repeat_occurrences_from_task(task, updates):
+    """Apply repeatable task fields to series defaults and open future occurrences."""
+    if not task.repeat_series_id or not task.repeat_date:
+        raise ValueError('This task is not a repeat occurrence.')
+
+    series = TaskRepeatSeries.objects.filter(id=task.repeat_series_id).first()
+    if series is None:
+        raise ValueError('Repeat series not found.')
+
+    repeatable_fields = (
+        'title', 'important_flag', 'from_time', 'to_time', 'estimate',
+        'description', 'tags', 'goal',
+    )
+    occurrence_updates = {field: updates[field] for field in repeatable_fields if field in updates}
+    if not occurrence_updates:
+        return
+
+    defaults = dict(series.task_defaults or {})
+    changes = []
+    for field in occurrence_updates:
+        old_value = defaults.get(field)
+        value = getattr(task, field)
+        new_value = value.isoformat() if hasattr(value, 'isoformat') else value
+        if old_value != new_value:
+            changes.append({'field': f'task_defaults.{field}', 'from': old_value, 'to': new_value})
+            defaults[field] = new_value
+
+    if defaults != (series.task_defaults or {}):
+        series.task_defaults = defaults
+        series.save(update_fields=['task_defaults'])
+        if changes:
+            record_task_event(task, 'repeat_defaults_updated', changes, source='user')
+
+    future = (Task.objects
+              .filter(
+                  repeat_series_id=series.id,
+                  repeat_date__gte=task.repeat_date,
+                  status__in=[Status.ToDo, Status.InProgress],
+                  record_type=Task.RECORD_TYPE_TASK,
+              )
+              .exclude(id=task.id))
+    for occurrence in future:
+        before = copy(occurrence)
+        Task.objects.filter(id=occurrence.id).update(**occurrence_updates)
+        occurrence.refresh_from_db()
+        occurrence_changes = task_changes(before, occurrence, tuple(occurrence_updates))
+        if occurrence_changes:
+            record_task_event(occurrence, 'repeat_occurrence_updated', occurrence_changes, source='user')
+
+
 def create_occurrence(series, day, identifier):
     try:
-        Task.objects.create(
+        task = Task.objects.create(
             id=identifier, due_date=day, **series.task_defaults,
             repeat_series_id=series.id, repeat_date=day.isoformat(),
             initial_due_date=day, schedule_change_status=Task.SCHEDULE_ON_TIME,
         )
+        record_task_event(task, 'created', [
+            {'field': 'title', 'from': None, 'to': task.title},
+            {'field': 'due_date', 'from': None, 'to': task.due_date},
+            {'field': 'repeat_series_id', 'from': None, 'to': series.id},
+        ], source='repeat_system')
     except DatabaseError:
         if Task.objects.filter(id=identifier).first() is None:
             raise
@@ -134,6 +196,9 @@ def materialize_repeating_tasks(start, end, catch_up=False):
                     changed = True
                 elif task.record_type == Task.RECORD_TYPE_HIDDEN_REPEAT:
                     Task.objects.filter(id=identifier).update(record_type=Task.RECORD_TYPE_TASK)
+                    record_task_event(task, 'restored', [
+                        {'field': 'record_type', 'from': Task.RECORD_TYPE_HIDDEN_REPEAT, 'to': Task.RECORD_TYPE_TASK}
+                    ], source='repeat_system')
                     changed = True
         if changed:
             latest = TaskRepeatSeries.objects.filter(id=series.id).first()

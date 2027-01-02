@@ -34,7 +34,11 @@ A full-stack productivity app combining **Pomodoro time tracking**, **task manag
 - Create standalone repeating tasks with daily, selected weekday, every N days, weekly or monthly schedules. Weekly and monthly planned days are optional. Set a due date when creating a repeating task.
 - Repeating tasks are generated as needed. The task list shows the next occurrence when there is no open occurrence in the series.
 - Repeating task cards show a repeat chip with their frequency, such as **Every 2 weeks**.
+- Editing a repeating task includes a **Change all occurrences** checkbox. When selected, repeatable task details (title, importance, time, notes, tags, and goal) update the series defaults and open occurrences from that date forward. Completion state, occurrence dates, and completed occurrences remain unchanged.
 - My Day drag-and-drop order is saved per calendar day. Other task views keep their own saved order.
+- Task edits, schedule changes, completion changes, timer actions, and task ordering are appended to a backend-only task history collection.
+- When a task due date changes, its schedule status defaults to **Postponed** or **Preponed** based on the direction of the move. Task edit allows the status to be overridden. Calendar drag-and-drop derives it in the backend.
+- Completing a task before its planned start date or start time marks it **Preponed**.
 
 ### Points
 - Track habits by marking scheduled daily or periodic items as achieved.
@@ -67,8 +71,11 @@ A full-stack productivity app combining **Pomodoro time tracking**, **task manag
 ### Analytics Dashboard
 - Pie chart: **Planned vs Unplanned** tasks
 - Pie chart: **Today's Progress** (Todo vs Done)
+- Pie chart: **Task Schedule Status** (On Time, Postponed, and Preponed tasks)
 - Monthly goals progress list with animated bars
 - Monthly Points achievement, including per-item totals and percentages
+
+Schedule-change counts use the task's saved `schedule_change_status`; the dashboard does not recalculate status on each request. The backend-only `TaskHistory` collection stores one append-only event per task action with a task ID, title snapshot, event type, source, timestamp, and a native MongoDB array of field-level before/after values. Empty-value equivalences are normalized to avoid no-op entries, and `initial_due_date` stays internal. It is not exposed in the UI yet.
 
 ### My Day widgets
 - The Windows desktop panel shows open My Day tasks and refreshes every 15 seconds while signed in.

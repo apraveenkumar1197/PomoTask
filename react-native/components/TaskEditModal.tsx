@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Chip, HelperText, IconButton, Menu, Modal, Portal, Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Button, Checkbox, Chip, HelperText, IconButton, Menu, Modal, Portal, Text, TextInput } from 'react-native-paper';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BRAND, NEUTRAL, RADIUS, SHADOWS, SURFACE } from '@/constants/theme';
 import Task from '../src/repo/Task';
@@ -40,6 +40,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
     const [repeatChanged, setRepeatChanged] = useState(false);
     const [fromTime, setFromTime] = useState<Date | null>(null);
     const [toTime, setToTime] = useState<Date | null>(null);
+    const [isRepeatingTask, setIsRepeatingTask] = useState(false);
+    const [updateAllOccurrences, setUpdateAllOccurrences] = useState(false);
     const [reminder, setReminder] = useState<Date | null>(null);
     const [notes, setNotes] = useState('');
     const [tags, setTags] = useState<string[]>([]);
@@ -113,6 +115,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
             const linked = task.record_type === 'point_task';
             setLinkedPoint(linked);
             setCanRepeat(task.record_type === 'task');
+            setIsRepeatingTask(Boolean(task.repeat));
+            setUpdateAllOccurrences(false);
             setRepeat(repeatDraft(task.repeat));
             setRepeatChanged(false);
             setStatuses((statuses || []).filter((option: { value: string }) => !linked || option.value !== '3'));
@@ -158,7 +162,8 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                 goal,
                 statusReason,
                 schedule,
-                dueDateChanged || scheduleStatusTouched ? scheduleChangeStatus : undefined
+                dueDateChanged || scheduleStatusTouched ? scheduleChangeStatus : undefined,
+                isRepeatingTask ? updateAllOccurrences : false
             );
 
             if (reminder) {
@@ -410,6 +415,22 @@ export default function TaskEditModal({ visible, taskId, onDismiss, onTaskUpdate
                                 {showFromTimePicker && <CustomDateTimePicker value={fromTime || dateTimeCeilTo15Minutes(new Date())} mode="time" onChange={(e, d) => { if (d) setFromTime(d); }} onClose={() => setShowFromTimePicker(false)} />}
                                 {showToTimePicker && <CustomDateTimePicker value={toTime || dateTimeCeilTo15Minutes(new Date())} mode="time" onChange={(e, d) => { if (d) setToTime(d); }} onClose={() => setShowToTimePicker(false)} />}
 
+                                {isRepeatingTask && (
+                                    <View style={styles.repeatUpdateScopeSection}>
+                                        <Checkbox.Item
+                                            label="Change all occurrences"
+                                            status={updateAllOccurrences ? 'checked' : 'unchecked'}
+                                            onPress={() => setUpdateAllOccurrences(value => !value)}
+                                            disabled={loading}
+                                            color={BRAND.primary}
+                                            labelStyle={{ color: NEUTRAL[900] }}
+                                        />
+                                        <HelperText type="info">
+                                            Updates task details on open occurrences from this date forward. Due dates, reminders, status, and completed occurrences stay unchanged.
+                                        </HelperText>
+                                    </View>
+                                )}
+
                                 <TextInput
                                     label="Notes"
                                     value={notes}
@@ -565,6 +586,9 @@ const styles = StyleSheet.create({
     },
     scheduleStatusSection: {
         marginTop: 4,
+    },
+    repeatUpdateScopeSection: {
+        marginBottom: 16,
     },
     goalSection: {
         marginBottom: 20,
